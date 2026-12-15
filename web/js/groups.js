@@ -1,0 +1,143 @@
+// --- Grup ---
+
+const MODES = {
+  parallel: ['Serentak', 'Semua anggota menjawab sendiri-sendiri.'],
+  review: ['Tinjau', 'Semua menjawab, lalu anggota pertama menyimpulkan.'],
+  relay: ['Estafet', 'Bergiliran, masing-masing memperbaiki jawaban sebelumnya.'],
+};
+let groupId = null;
+let groupTimer;
+let groupShown = '';
+let groupRun = 0;
+const group = () => state.groups.find((g) => g.id === groupId);
+const alias = (id) => state.accounts.find((a) => a.id === id)?.alias ?? state.agents.find((a) => a.id === id)?.name ?? 'Dihapus';
+/** Akun Muse dan AI lain. */
+const candidates = () => [...state.accounts.map((a) => ({ id: a.id, name: a.alias })), ...state.agents];
+const museCalls = (g) => g.members.filter((m) => state.accounts.some((a) => a.id === m)).length + (g.mode === 'review' && state.accounts.some((a) => a.id === g.members[0]) ? 1 : 0);
+
+function renderGroups() {
+  const g = group();
+  if (!g) groupId = null;
+  $('group-name').textContent = g ? g.name : 'Grup';
+  $('group-meta').textContent = g ? `${MODES[g.mode][0]} · ${g.members.map(alias).join(', ')} · ${museCalls(g)} pesan Muse tiap kirim` : '';
+  $('groups').hidden = Boolean(g);
+  $('add-group').hidden = Boolean(g);
+  $('group-prompts').hidden = !g || !state.prompts.length;
+  for (const id of ['all-groups', 'edit-group', 'group-messages', 'group-composer']) $(id).hidden = !g;
+  $('groups').replaceChildren(...(state.groups.length ? state.groups.map((x) => h('li', {}, h('button', { onclick: () => openGroup(x.id) },
+    h('b', { textContent: x.name }),
+    h('span', { className: 'meta', textContent: `${MODES[x.mode][0]} · ${x.members.map(alias).join(', ')}` }))))
+    : [h('li', { className: 'blank', textContent: 'Belum ada grup. Di grup, satu pesan dijawab oleh beberapa akun Muse sekaligus.' })]));
+}
+
+function openGroup(id) {
+  groupId = id;
+  groupShown = '';
+  $('group-text').value = '';
+  $('group-messages').replaceChildren(h('p', { className: 'blank', textContent: 'Membuka grup…' }));
+  renderGroups();
+  pollGroup();
+}
+$('all-groups').onclick = () => { groupId = null; renderGroups(); pollGroup(); };
+
+function groupMessage(m) {
+  const waiting = m.status === 'waiting' || m.status === 'answering';
+  const text = m.status === 'waiting' ? 'Menunggu giliran…' : m.status === 'answering' ? 'Sedang menjawab…'
+    : m.status === 'failed' ? ERRORS[m.error] ?? detail(m.error) ?? 'Gagal menjawab.' : m.text;
+  const kind = !m.account_id ? 'user' : waiting ? 'wait' : m.status === 'failed' ? 'failed' : m.summary ? 'summary' : '';
+  return h('div', { className: 'said' },
+    m.account_id ? h('b', { textContent: m.summary ? `${m.name} · kesimpulan` : m.name }) : null,
+    h('div', { className: `msg ${kind}`, textContent: text }));
+}
+
+function pollGroup() {
+  clearTimeout(groupTimer);
+  groupRun++;
+  if (groupId && document.visibilityState === 'visible' && document.body.dataset.screen === 'siap' && document.body.dataset.tab === 'grup') loadGroup(groupRun);
+}
+async function loadGroup(run) {
+  let wait = 2000;
+  try {
+    const { group: g, running } = await api('GET', `/groups/${groupId}`);
+    if (run !== groupRun) return;
+    $('group-stop').hidden = !running;
+    $('group-send').hidden = running;
+    const key = JSON.stringify(g.messages);
+    if (key !== groupShown) {
+      const box = $('group-messages');
+      const atEnd = !groupShown || box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+      groupShown = key;
+      box.replaceChildren(...(g.messages.length ? g.messages.map(groupMessage) : [h('p', { className: 'blank', textContent: MODES[g.mode][1] })]));
+      if (atEnd) box.scrollTop = box.scrollHeight;
+    }
+  } catch (e) {
+    if (run !== groupRun || e.code === 'belum_terhubung') return;
+    if (e.code === 'tidak_ditemukan') {
+      state.groups = state.groups.filter((g) => g.id !== groupId);
+      return renderGroups();
+    }
+    toast(message(e));
+    wait = 10000;
+  }
+  groupTimer = setTimeout(() => loadGroup(run), wait);
+}
+
+$('group-composer').onsubmit = guard(async (e) => {
+  e.preventDefault();
+  const id = groupId;
+  const text = $('group-text').value;
+  if (!text.trim() || $('group-send').disabled || $('group-send').hidden) return;
+  $('group-send').disabled = true;
+  try {
+    await api('POST', `/groups/${id}/send`, { text, skill_id: $('group-skill').value || null });
+    if (groupId === id && $('group-text').value === text) $('group-text').value = '';
+    pollGroup();
+  } finally {
+    $('group-send').disabled = false;
+  }
+});
+$('group-stop').onclick = guard(async () => { await api('POST', `/groups/${groupId}/stop`); pollGroup(); });
+
+function editGroup(g) {
+  const people = candidates();
+  if (people.length < 2) return toast('Tambahkan minimal dua akun, atau AI lain lewat Pengaturan.');
+  const name = field('Nama grup', { required: true, maxLength: 60, value: g?.name ?? '', placeholder: 'Misalnya Tim riset' });
+  const mode = field('Cara menjawab', {}, 'select');
+  mode.input.append(...Object.entries(MODES).map(([value, [label, text]]) => h('option', { value, textContent: `${label}: ${text}` })));
+  mode.input.value = g?.mode ?? 'parallel';
+  const first = field('Anggota pertama', {}, 'select');
+  first.input.append(...people.map((a) => h('option', { value: a.id, textContent: a.name })));
+  first.input.value = g?.members[0] ?? people[0].id;
+  const boxes = people.map((a) => h('input', { type: 'checkbox', value: a.id, checked: g ? g.members.includes(a.id) : false }));
+  ask({
+    title: g ? `Atur ${g.name}` : 'Buat grup', ok: 'Simpan',
+    body: [...name.nodes, ...mode.nodes,
+      h('label', { textContent: 'Anggota' }), ...boxes.map((b, i) => h('label', { className: 'check' }, b, people[i].name)),
+      ...first.nodes,
+      g ? h('div', { className: 'row' },
+        h('button', { type: 'button', textContent: 'Ekspor obrolan', onclick: () => { $('dialog').close(); guard(exportGroup)(g); } }),
+        h('button', { type: 'button', className: 'danger', textContent: 'Hapus grup', onclick: () => { $('dialog').close(); removeGroup(g); } })) : ''],
+    submit: async () => {
+      const chosen = boxes.filter((b) => b.checked).map((b) => b.value);
+      const body = { name: name.input.value, mode: mode.input.value, members: [...new Set([first.input.value, ...chosen])] };
+      const saved = g ? await api('PATCH', `/groups/${g.id}`, body) : await api('POST', '/groups', body);
+      const entry = { id: saved.id, name: saved.name, mode: saved.mode, members: saved.members };
+      state.groups = g ? state.groups.map((x) => (x.id === g.id ? entry : x)) : [...state.groups, entry];
+      if (g) renderGroups(); else openGroup(saved.id);
+    },
+  });
+}
+function removeGroup(g) {
+  ask({
+    title: `Hapus ${g.name}?`, ok: 'Hapus grup', danger: true,
+    body: [h('p', { textContent: 'Percakapan grup ini dihapus dari laptop. Obrolan sampingannya di Muse tetap ada.' })],
+    submit: async () => {
+      await api('DELETE', `/groups/${g.id}`);
+      state.groups = state.groups.filter((x) => x.id !== g.id);
+      renderGroups();
+      pollGroup();
+    },
+  });
+}
+$('add-group').onclick = () => editGroup(null);
+$('edit-group').onclick = () => editGroup(group());

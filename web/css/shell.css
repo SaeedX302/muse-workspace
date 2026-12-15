@@ -1,0 +1,64 @@
+/* Layar masuk dan sambungan terputus */
+.gate { display: grid; width: min(100%, 410px); height: 100dvh; margin: auto; padding: 26px; align-content: center; gap: 18px; overflow-y: auto; }
+.gate .mark { width: 54px; height: 54px; }
+.gate h1 { font-size: 2rem; }
+.gate p { color: var(--soft); }
+#code { font-size: 23px; letter-spacing: .18em; text-align: center; text-transform: uppercase; }
+.gate button { width: 100%; margin-top: 16px; min-height: 46px; }
+[data-screen=siap] .gate, body:not([data-screen=kode]) #pair, body:not([data-screen=putus]) #offline,
+body:not([data-screen=muat]) #starting { display: none; }
+/* Navigasi tetap pada desktop, menu bawah untuk layar sentuh. */
+.app { display: none; height: 100dvh; grid-template: 75px minmax(0, 1fr) / 82px var(--panel) minmax(0, 1fr); }
+[data-screen=siap] .app { display: grid; }
+.bar { display: contents; }
+.brand { grid-area: 1 / 2; padding: 0 21px; border-right: 1px solid var(--line); }
+.brand h1 { font-size: 1.33rem; font-weight: 800; letter-spacing: -.04em; white-space: nowrap; }
+.brand h1 span { font-weight: 510; color: var(--soft); }
+.brand .mark { display: none; }
+.rail-mark { grid-area: 1 / 1; width: 100%; height: 100%; padding: 19px; color: #ff895b; background: #212522; }
+nav, .tools { flex-direction: column; background: #212522; color: #c0c6bf; }
+nav { grid-area: 2 / 1; display: flex; align-items: center; gap: 5px; padding: 13px 0 114px; overflow-y: auto; }
+nav button, .tools button {
+  position: relative; flex: none; flex-direction: column; gap: 6px; width: 70px; min-height: 60px;
+  padding: 0; background: transparent; border: 0; border-radius: 9px; font-size: .74rem; color: inherit; font-weight: 550;
+}
+nav button:enabled:hover, .tools button:enabled:hover { color: #fff; background: #333934; }
+nav .icon, .tools .icon { width: 21px; height: 21px; }
+nav button[aria-current] { background: #383e38; color: white; }
+nav button[aria-current] .icon { color: #ff986e; }
+nav button:focus-visible, .tools button:focus-visible { outline-color: #ff986e; }
+.tools { grid-area: 2 / 1; align-self: end; padding-block: 8px 14px; gap: 2px; z-index: 1; }
+.tools button { width: 44px; min-height: 42px; }
+#task-count { position: absolute; right: 7px; top: 3px; background: #ffac89; color: #312018; border: 2px solid #212522; font-size: .72rem; font-weight: 750; border-radius: 12px; padding: 1px 5px; }
+[data-view] { display: none; grid-area: 1 / 3 / -1 / -1; min-height: 0; min-width: 0; overflow-y: auto; }
+[data-tab=skills] [data-view=skills], [data-tab=pengaturan] [data-view=pengaturan], [data-tab=tugas] [data-view=tugas] { display: block; }
+[data-tab=chat] [data-view=chat], [data-tab=grup] [data-view=grup] { display: grid; }
+@media (min-width: 860px) {
+  nav [data-tab=akun] { display: none; }
+  .app.folded { grid-template-columns: 82px 0 minmax(0, 1fr); }
+  .app.folded :is(.tank,.brand) { display: none; }
+  [data-tab=akun] [data-view=chat] { display: grid; }
+}
+@media (max-width: 859px) {
+  .app { grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr); }
+  .desktop, .rail-mark { display: none; }
+  .brand, .tools { grid-area: 1 / 1; background: var(--page); width: auto; height: calc(58px + env(safe-area-inset-top)); padding: env(safe-area-inset-top) 16px 0; border: 0; }
+  .brand { gap: 7px; padding-right: 0; }
+  .brand h1 { font-size: 1.2rem; }
+  .brand .mark { display: block; width: 30px; }
+  .tools { justify-self: end; justify-content: center; color: var(--soft); padding-inline: 0 10px; }
+  .tools button:enabled:hover { background: var(--well); color: var(--ink); }
+  nav { grid-area: 3 / 1; flex-direction: row; gap: 0; padding: 4px 2px calc(4px + env(safe-area-inset-bottom)); }
+  nav button { flex: 1; min-width: 0; font-size: .71rem; gap: 4px; min-height: 54px; }
+  nav button[aria-current] { background: none; color: #ffac89; }
+  nav button[aria-current] .icon { stroke-width: 2.2; }
+  nav #task-count { display: none; }
+  [data-view] { grid-area: 2 / 1; }
+  body:not([data-tab=akun]) .tank { display: none; }
+  body:not([data-tab=akun]) :is(.brand,.tools) { display: none; }
+  body:not([data-tab=akun]) .page { padding-top: env(safe-area-inset-top); }
+}
+@media (max-width: 370px) {
+  nav button { font-size: .68rem; }
+  nav [data-tab=pengaturan] { flex: 1.35; }
+}

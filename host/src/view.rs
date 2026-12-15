@@ -1,0 +1,358 @@
+//! Siaran halaman Muse lewat DevTools Protocol, dan masukan pengguna ke halaman itu.
+
+use crate::{engine::EngineError, muse::eval};
+use base64::{engine::general_purpose::STANDARD, Engine as _};
+use serde::Deserialize;
+use serde_json::{json, Value};
+use std::time::Duration;
+use tauri::WebviewWindow;
+use tokio::{
+    sync::{broadcast, mpsc, watch},
+    task::JoinHandle,
+    time::Instant,
+};
+use webview2_com::{
+    take_pwstr, CallDevToolsProtocolMethodCompletedHandler, CoTaskMemPWSTR,
+    DevToolsProtocolEventReceivedEventHandler,
+};
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Event {
+    /// Gambar JPEG halaman.
+    Frame(Vec<u8>),
+    /// Muse membuka jendela baru di laptop, misalnya untuk login Google.
+    Popup,
+    /// Tautan ke luar Muse, dibuka di perangkat pengguna.
+    Link(String),
+    /// Kursor sedang berada di kotak isian.
+    Editing(bool),
+    End(&'static str),
+}
+
+pub trait View: Send + 'static {
+    /// Aman dibatalkan di tengah jalan.
+    fn next(&mut self) -> impl std::future::Future<Output = Event> + Send;
+    fn input(&self, input: Input);
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Press {
+    Down,
+    Up,
+    Move,
+}
+
+/// Satu-satunya perintah yang bisa dikirim perangkat. Perintah DevTools mentah tidak pernah diteruskan.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(tag = "t", rename_all = "lowercase")]
+pub enum Input {
+    Size { w: u32, h: u32, dpr: f64 },
+    Mouse { kind: Press, x: f64, y: f64, held: bool, clicks: u8 },
+    Wheel { x: f64, y: f64, dx: f64, dy: f64 },
+    Key { down: bool, key: String, code: String, vk: u16, mods: u8 },
+    Text { text: String },
+}
+
+impl Input {
+    fn commands(self) -> Vec<(&'static str, Value)> {
+        match self {
+            Self::Size { w, h, dpr } => {
+                let (w, h) = (w.clamp(280, 2560), h.clamp(200, 2560));
+                let scale = if dpr.is_finite() { dpr.clamp(1.0, 2.0) } else { 1.0 };
+                vec![(
+                    "Emulation.setDeviceMetricsOverride",
+                    json!({ "width": w, "height": h, "deviceScaleFactor": scale, "mobile": false }),
+                )]
+            }
+            Self::Mouse { kind, x, y, held, clicks } => {
+                let name = match kind {
+                    Press::Down => "mousePressed",
+                    Press::Up => "mouseReleased",
+                    Press::Move => "mouseMoved",
+                };
+                let button = if held || kind != Press::Move { "left" } else { "none" };
+                vec![(
+                    "Input.dispatchMouseEvent",
+                    json!({
+                        "type": name, "x": x, "y": y, "button": button,
+                        "buttons": u8::from(held), "clickCount": clicks.min(3),
+                    }),
+                )]
+            }
+            Self::Wheel { x, y, dx, dy } => vec![(
+                "Input.dispatchMouseEvent",
+                json!({ "type": "mouseWheel", "x": x, "y": y, "deltaX": dx, "deltaY": dy }),
+            )],
+            Self::Key { down, key, code, vk, mods } => {
+                let mut event = json!({
+                    "type": if down { "rawKeyDown" } else { "keyUp" },
+                    "key": key, "code": code, "windowsVirtualKeyCode": vk, "modifiers": mods & 0b1111,
+                });
+                if down && key == "Enter" {
+                    event["type"] = json!("keyDown");
+                    event["text"] = json!("\r");
+                }
+                vec![("Input.dispatchKeyEvent", event)]
+            }
+            Self::Text { text } => {
+                vec![("Input.insertText", json!({ "text": text.chars().take(50_000).collect::<String>() }))]
+            }
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct Frame {
+    session: i64,
+    jpeg: Vec<u8>,
+}
+
+fn parse_frame(json: &str) -> Option<Frame> {
+    let event: Value = serde_json::from_str(json).ok()?;
+    Some(Frame {
+        session: event["sessionId"].as_i64()?,
+        jpeg: STANDARD.decode(event["data"].as_str()?).ok()?,
+    })
+}
+
+/// Saluran milik satu jendela akun, hidup selama jendelanya hidup.
+pub struct Screen {
+    frames: watch::Receiver<Option<Frame>>,
+    pub notes: broadcast::Sender<Event>,
+}
+
+impl Screen {
+    pub fn new(win: &WebviewWindow, notes: broadcast::Sender<Event>) -> tauri::Result<Self> {
+        let (tx, frames) = watch::channel(None);
+        win.with_webview(move |webview| {
+            let handler = DevToolsProtocolEventReceivedEventHandler::create(Box::new(move |_, args| {
+                let Some(args) = args else { return Ok(()) };
+                let mut text = Default::default();
+                // SAFETY: `text` adalah tempat tulis yang sah; `take_pwstr` mengambil alih dan membebaskannya.
+                let text = unsafe {
+                    args.ParameterObjectAsJson(&mut text)?;
+                    take_pwstr(text)
+                };
+                if let Some(frame) = parse_frame(&text) {
+                    let _ = tx.send(Some(frame));
+                }
+                Ok(())
+            }));
+            // SAFETY: dipanggil di utas antarmuka, seperti yang diwajibkan WebView2.
+            let result = unsafe {
+                webview.controller().CoreWebView2().and_then(|core| {
+                    let name = CoTaskMemPWSTR::from("Page.screencastFrame");
+                    let receiver = core.GetDevToolsProtocolEventReceiver(*name.as_ref().as_pcwstr())?;
+                    let mut token = 0;
+                    receiver.add_DevToolsProtocolEventReceived(&handler, &mut token)?;
+                    // Penerima harus hidup selama jendela; dilepas bersama prosesnya.
+                    std::mem::forget(receiver);
+                    Ok(())
+                })
+            };
+            if let Err(e) = result {
+                eprintln!("siaran halaman tidak tersedia: {e}");
+            }
+        })?;
+        Ok(Self { frames, notes })
+    }
+}
+
+fn call(win: &WebviewWindow, method: &'static str, params: &Value) {
+    let params = params.to_string();
+    let _ = win.with_webview(move |webview| {
+        let (name, params) = (CoTaskMemPWSTR::from(method), CoTaskMemPWSTR::from(params.as_str()));
+        let handler = CallDevToolsProtocolMethodCompletedHandler::create(Box::new(move |status, _| {
+            if let Err(e) = status {
+                eprintln!("{method}: {e}");
+            }
+            Ok(())
+        }));
+        // SAFETY: dipanggil di utas antarmuka; kedua teks hidup sampai panggilan selesai.
+        let _ = unsafe {
+            webview.controller().CoreWebView2().and_then(|core| {
+                core.CallDevToolsProtocolMethod(
+                    *name.as_ref().as_pcwstr(),
+                    *params.as_ref().as_pcwstr(),
+                    &handler,
+                )
+            })
+        };
+    });
+}
+
+/// Keadaan halaman: apakah layar login tampil, dan apakah kursor ada di kotak isian.
+const PROBE: &str = r#"JSON.stringify({
+  login: Boolean(document.querySelector('[data-testid="native-auth-access-pane"], input[type="password"]')),
+  editing: Boolean(document.activeElement?.matches('input, textarea, [contenteditable="true"], [role="textbox"]')),
+})"#;
+
+/// Jeda antargambar, agar animasi halaman tidak menghabiskan kuota data.
+const FRAME_GAP: Duration = Duration::from_millis(60);
+
+/// Satu penonton. `lease` menjaga jendela tetap terbuka selama disiarkan.
+pub struct LiveView<L> {
+    win: WebviewWindow,
+    frames: watch::Receiver<Option<Frame>>,
+    events: mpsc::Receiver<Event>,
+    /// Gambar terakhir yang belum dikonfirmasi, dan kapan boleh dikonfirmasi.
+    shown: Option<(i64, Instant)>,
+    /// Bernilai salah setelah penonton lain mengambil alih.
+    active: Box<dyn Fn() -> bool + Send + Sync>,
+    tasks: [JoinHandle<()>; 2],
+    _lease: L,
+}
+
+impl<L: Send + 'static> LiveView<L> {
+    pub fn start(
+        win: WebviewWindow,
+        screen: &Screen,
+        on_muse: fn(&WebviewWindow) -> bool,
+        active: Box<dyn Fn() -> bool + Send + Sync>,
+        lease: L,
+    ) -> Result<Self, EngineError> {
+        let mut frames = screen.frames.clone();
+        frames.mark_unchanged();
+        let (tx, events) = mpsc::channel(16);
+        let mut notes = screen.notes.subscribe();
+        let relay = tx.clone();
+        let forward = tokio::spawn(async move {
+            while let Ok(note) = notes.recv().await {
+                if relay.send(note).await.is_err() {
+                    break;
+                }
+            }
+        });
+        let page = win.clone();
+        // Layar login tidak pernah disiarkan, agar kata sandi hanya diketik di laptop.
+        let watch = tokio::spawn(async move {
+            let mut editing = false;
+            loop {
+                if !on_muse(&page) {
+                    let _ = tx.send(Event::End("perlu_login")).await;
+                    break;
+                }
+                if let Ok(state) = eval(&page, PROBE).await {
+                    if state["login"] == true {
+                        let _ = tx.send(Event::End("perlu_login")).await;
+                        break;
+                    }
+                    if editing != (state["editing"] == true) {
+                        editing = !editing;
+                        let _ = tx.send(Event::Editing(editing)).await;
+                    }
+                }
+                tokio::time::sleep(Duration::from_millis(400)).await;
+            }
+        });
+        call(&win, "Page.enable", &json!({}));
+        call(&win, "Emulation.setFocusEmulationEnabled", &json!({ "enabled": true }));
+        // Penonton sebelumnya bisa masih terhubung. Mulai sekali, ukuran mengikuti halaman.
+        call(&win, "Page.stopScreencast", &json!({}));
+        call(&win, "Page.startScreencast", &json!({ "format": "jpeg", "quality": 70 }));
+        Ok(Self { win, frames, events, shown: None, active, tasks: [forward, watch], _lease: lease })
+    }
+}
+
+impl<L: Send + 'static> View for LiveView<L> {
+    async fn next(&mut self) -> Event {
+        loop {
+            if !(self.active)() {
+                return Event::End("dipindah");
+            }
+            tokio::select! {
+                biased;
+                event = self.events.recv() => return event.unwrap_or(Event::End("putus")),
+                changed = self.frames.changed() => {
+                    if changed.is_err() {
+                        return Event::End("putus");
+                    }
+                    if let Some(frame) = self.frames.borrow_and_update().clone() {
+                        self.shown = Some((frame.session, Instant::now() + FRAME_GAP));
+                        return Event::Frame(frame.jpeg);
+                    }
+                }
+                // Halaman baru mengirim gambar berikutnya setelah yang ini dikonfirmasi.
+                () = tokio::time::sleep_until(self.shown.map_or_else(Instant::now, |s| s.1)), if self.shown.is_some() => {
+                    if let Some((session, _)) = self.shown.take() {
+                        call(&self.win, "Page.screencastFrameAck", &json!({ "sessionId": session }));
+                    }
+                }
+                () = tokio::time::sleep(Duration::from_secs(1)) => {}
+            }
+        }
+    }
+
+    fn input(&self, input: Input) {
+        if !(self.active)() || self.tasks[1].is_finished() {
+            return;
+        }
+        for (method, params) in input.commands() {
+            call(&self.win, method, &params);
+        }
+    }
+}
+
+impl<L> Drop for LiveView<L> {
+    fn drop(&mut self) {
+        for task in &self.tasks {
+            task.abort();
+        }
+        if (self.active)() {
+            call(&self.win, "Page.stopScreencast", &json!({}));
+            call(&self.win, "Emulation.clearDeviceMetricsOverride", &json!({}));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parse(text: &str) -> Result<Input, serde_json::Error> {
+        serde_json::from_str(text)
+    }
+
+    #[test]
+    fn resize_is_clamped_without_restarting_stream() {
+        let commands = parse(r#"{"t":"size","w":99999,"h":1,"dpr":9}"#).unwrap().commands();
+        assert_eq!(commands[0].1["width"], 2560);
+        assert_eq!(commands[0].1["height"], 200);
+        assert_eq!(commands[0].1["deviceScaleFactor"], 2.0);
+        assert_eq!(commands.len(), 1);
+        assert_eq!(commands[0].0, "Emulation.setDeviceMetricsOverride");
+    }
+
+    #[test]
+    fn click_and_text_become_commands() {
+        let click = parse(r#"{"t":"mouse","kind":"down","x":5,"y":6,"held":true,"clicks":1}"#).unwrap();
+        let (method, params) = click.commands().remove(0);
+        assert_eq!(
+            (method, &params["type"], &params["button"]),
+            ("Input.dispatchMouseEvent", &json!("mousePressed"), &json!("left"))
+        );
+        let (method, params) = parse(r#"{"t":"text","text":"héllo 😀"}"#).unwrap().commands().remove(0);
+        assert_eq!((method, &params["text"]), ("Input.insertText", &json!("héllo 😀")));
+    }
+
+    #[test]
+    fn enter_carries_text() {
+        let key = parse(r#"{"t":"key","down":true,"key":"Enter","code":"Enter","vk":13,"mods":0}"#).unwrap();
+        let params = &key.commands()[0].1;
+        assert_eq!((&params["type"], &params["text"]), (&json!("keyDown"), &json!("\r")));
+    }
+
+    #[test]
+    fn raw_devtools_commands_are_refused() {
+        assert!(parse(r#"{"t":"Runtime.evaluate","expression":"document.cookie"}"#).is_err());
+        assert!(parse(r#"{"method":"Network.getAllCookies"}"#).is_err());
+    }
+
+    #[test]
+    fn frame_is_decoded() {
+        let frame = parse_frame(r#"{"data":"/9j/","sessionId":3,"metadata":{}}"#).unwrap();
+        assert_eq!((frame.session, frame.jpeg), (3, vec![0xff, 0xd8, 0xff]));
+        assert!(parse_frame("{}").is_none());
+    }
+}

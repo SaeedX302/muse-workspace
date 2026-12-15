@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta name="theme-color" content="#222622">
+  <title>Muse Workspace</title>
+  <link rel="preload" href="/fonts/jakarta.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icon-192.png">
+  <link rel="apple-touch-icon" href="/icon-192.png">
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" type="module"></script>
+</head>
+<body data-screen="muat">
+  <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="mark" viewBox="0 0 40 40">
+      <path d="M4 31V15l7-6v22zm12 0V9l7-5v27zm12 0V15l7-6v22z" fill="currentColor"/>
+    </symbol>
+  </svg>
+  <main class="gate" id="gate">
+    <svg class="mark" aria-hidden="true"><use href="#mark"/></svg>
+    <h1>Muse Workspace</h1>
+    <p id="starting" role="status">Menghubungkan ke laptop…</p>
+    <div id="offline">
+      <p>Laptop tidak terjangkau. Pastikan laptop menyala, muse-workspace berjalan, dan Tailscale aktif.</p>
+      <button class="primary" id="retry">Coba lagi</button>
+    </div>
+    <form id="pair">
+      <p>Di laptop, klik kanan ikon muse-workspace di dekat jam, lalu pilih <b>Hubungkan perangkat</b>.</p>
+      <label for="code">Kode 8 karakter</label>
+      <input id="code" name="code" required maxlength="12" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false">
+      <p class="error" id="pair-error" role="alert"></p>
+      <button class="primary">Hubungkan</button>
+    </form>
+  </main>
+
+  <div class="app" id="app">
+    <div class="bar">
+      <svg class="mark rail-mark" aria-hidden="true"><use href="#mark"/></svg>
+      <div class="brand">
+        <svg class="mark" aria-hidden="true"><use href="#mark"/></svg>
+        <h1>Muse <span>Workspace</span></h1>
+      </div>
+      <nav aria-label="Menu utama">
+        <button data-tab="akun" data-icon="accounts">Akun</button>
+        <button data-tab="chat" data-icon="chat">Chat</button>
+        <button data-tab="grup" data-icon="group">Grup</button>
+        <button data-tab="skills" data-icon="skills">Skills</button>
+        <button data-tab="tugas" id="open-tasks" data-icon="tasks">Tugas<span id="task-count" hidden></span></button>
+        <button data-tab="pengaturan" data-icon="settings" aria-label="Pengaturan" title="Pengaturan"><span>Pengaturan</span></button>
+      </nav>
+      <div class="tools">
+        <button class="bare desktop" id="fold" data-icon="fold" title="Sembunyikan daftar akun" aria-label="Sembunyikan daftar akun" aria-expanded="true" aria-controls="account-panel"></button>
+        <button class="bare" id="change-theme" aria-label="Ganti tema"></button>
+      </div>
+    </div>
+    <aside class="tank" id="account-panel" data-view="akun" aria-label="Akun">
+      <header>
+        <h2>Akun <span id="account-count"></span></h2>
+        <button class="primary" id="add-account" data-icon="plus" aria-label="Tambah akun">Tambah</button>
+        <button id="refresh-all" class="bare" data-icon="refresh" title="Perbarui semua" aria-label="Perbarui semua"></button>
+      </header>
+      <div class="search" data-icon="search">
+        <input id="account-search" type="search" placeholder="Cari akun atau tag" aria-label="Cari akun atau tag" autocomplete="off">
+      </div>
+      <div class="list-tools">
+        <label class="sr" for="filter">Status akun</label>
+        <select id="filter">
+          <option value="all">Semua akun</option>
+          <option value="ready">Aktif</option>
+          <option value="login">Perlu login</option>
+        </select>
+        <button id="sort-quota" data-icon="sort" title="Urutkan dari kuota tertinggi" aria-pressed="false">Sisa kuota</button>
+      </div>
+      <div class="chips" id="tags" role="group" aria-label="Saring menurut tag"></div>
+      <div class="account-scroll">
+        <ul id="accounts"></ul>
+      </div>
+      <div class="quick">
+        <button id="best" data-icon="bolt">Pakai akun terbaik</button>
+        <button id="network" class="bare" data-icon="shield"><span id="network-label"></span></button>
+      </div>
+    </aside>
+
+    <section class="chat" data-view="chat" aria-label="Chat">
+      <header id="chat-head">
+        <div class="identity">
+          <span id="chat-avatar"></span>
+          <div><h2 id="chat-name"></h2><p class="meta" id="chat-sub"></p></div>
+        </div>
+        <div class="actions">
+          <button id="with-skill" data-icon="skills" aria-label="Pakai skill" title="Pakai skill"><span>Pakai skill</span></button>
+          <button id="main-chat" data-icon="home" aria-label="Obrolan utama" title="Obrolan utama"></button>
+          <button id="new-chat" data-icon="pen" aria-label="Obrolan baru" title="Obrolan baru"><span>Obrolan baru</span></button>
+          <button id="continue" data-icon="switch" aria-label="Lanjut di akun lain" title="Lanjut di akun lain"><span>Lanjut di akun lain</span></button>
+          <button id="export" data-icon="download" aria-label="Ekspor obrolan" title="Ekspor obrolan"></button>
+          <button id="mode"></button>
+        </div>
+      </header>
+      <div id="welcome">
+        <svg class="mark" aria-hidden="true"><use href="#mark"/></svg>
+        <h2>Tambahkan akun pertama</h2>
+        <p>Masuk ke Muse di jendela yang terbuka di laptop. Sesi setiap akun disimpan terpisah.</p>
+        <button class="primary" id="first-account" data-icon="plus">Tambah akun</button>
+      </div>
+      <p class="meta" id="chat-status" aria-live="polite"></p>
+      <div class="notice" id="notice" role="status" hidden><p></p><button></button></div>
+      <div class="chips prompts" id="prompts" role="group" aria-label="Prompt cepat"></div>
+      <div id="messages" role="log" aria-label="Percakapan" tabindex="0"></div>
+      <div id="live">
+        <canvas id="canvas" role="img" aria-label="Tampilan halaman Muse. Untuk pembaca layar, pilih Mode teks."></canvas>
+        <textarea id="keys" aria-label="Ketik ke halaman Muse" autocapitalize="sentences" autocomplete="off" spellcheck="false"></textarea>
+        <p class="blank" id="live-status" role="status"></p>
+        <button id="type">Ketik</button>
+      </div>
+      <form id="composer">
+        <label class="sr" for="skill">Skill</label>
+        <select id="skill"></select>
+        <label class="sr" for="text">Pesan</label>
+        <textarea id="text" rows="1" maxlength="50000" placeholder="Tulis pesan untuk Muse…"></textarea>
+        <button class="primary" id="send" data-icon="send" aria-label="Kirim" title="Kirim"></button>
+      </form>
+    </section>
+
+    <section class="chat" data-view="grup" aria-label="Grup">
+      <header>
+        <div><h2 id="group-name"></h2><p class="meta" id="group-meta"></p></div>
+        <button id="all-groups" data-icon="prev">Semua grup</button>
+        <button id="edit-group" data-icon="settings">Atur</button>
+        <button class="primary" id="add-group" data-icon="plus">Buat grup</button>
+      </header>
+      <ul id="groups"></ul>
+      <div class="chips prompts" id="group-prompts" role="group" aria-label="Prompt cepat"></div>
+      <div id="group-messages" role="log" aria-label="Percakapan grup" tabindex="0"></div>
+      <form id="group-composer">
+        <label class="sr" for="group-skill">Skill</label>
+        <select id="group-skill"></select>
+        <label class="sr" for="group-text">Pesan ke grup</label>
+        <textarea id="group-text" rows="1" maxlength="20000" placeholder="Tanya semua anggota"></textarea>
+        <button class="primary" id="group-send" data-icon="send" aria-label="Kirim" title="Kirim"></button>
+        <button type="button" id="group-stop">Hentikan</button>
+      </form>
+    </section>
+
+    <section class="page" data-view="skills" aria-label="Skills">
+      <header>
+        <h2>Skills</h2>
+        <button id="scan-skills">Pindai folder</button>
+        <button id="import-skill">Impor SKILL.md</button>
+        <button class="primary" id="add-skill" data-icon="plus">Buat skill</button>
+        <input type="file" id="skill-file" accept=".md,text/markdown" multiple hidden>
+      </header>
+      <ul id="skills"></ul>
+      <header>
+        <h2>Prompt cepat</h2>
+        <button class="primary" id="add-prompt" data-icon="plus">Buat prompt</button>
+      </header>
+      <ul id="prompt-list"></ul>
+    </section>
+
+    <section class="page" data-view="tugas" aria-label="Tugas terjadwal">
+      <header>
+        <h2>Tugas terjadwal</h2>
+        <button id="refresh-tasks" data-icon="refresh">Perbarui semua</button>
+      </header>
+      <p>Tugas dibaca dari tiap akun Muse. Untuk mengubah atau menjedanya, buka akunnya.</p>
+      <div id="tasks"></div>
+    </section>
+
+    <section class="page" data-view="pengaturan" aria-label="Pengaturan">
+      <header><h2>Pengaturan</h2></header>
+      <section class="setting">
+        <h3>Tema</h3>
+        <label class="sr" for="theme">Tema</label>
+        <select id="theme">
+          <option value="light dark">Ikuti sistem</option>
+          <option value="light">Terang</option>
+          <option value="dark">Gelap</option>
+        </select>
+      </section>
+      <section class="setting">
+        <h3>Notifikasi</h3>
+        <label class="check"><input type="checkbox" id="notify"> Beri tahu di laptop saat Muse membalas atau menunggu persetujuan</label>
+        <p>Paling banyak tiga akun dipantau sekaligus. Akun yang disematkan didahulukan.</p>
+      </section>
+      <section class="setting">
+        <h3>Perangkat terhubung</h3>
+        <ul id="devices"></ul>
+        <button id="add-device" data-icon="phone">Hubungkan perangkat</button>
+        <div id="pairing" hidden></div>
+      </section>
+      <div id="local-only">
+        <section class="setting">
+          <h3>VPN khusus Muse</h3>
+          <p>Hanya jendela Muse yang lewat VPN. Aplikasi lain di laptop tetap memakai internet biasa. Kalau VPN mati atau negaranya salah, Muse tidak dibuka.</p>
+          <p id="vpn-status" role="status"></p>
+          <div class="row">
+            <button id="edit-vpn" data-icon="shield">Atur VPN</button>
+            <button id="test-vpn">Uji</button>
+            <button id="toggle-vpn"></button>
+          </div>
+        </section>
+        <section class="setting">
+          <h3>AI lain untuk grup</h3>
+          <p>Claude Code, Codex, atau API yang kompatibel dengan OpenAI (DeepSeek, Ollama, dan lainnya) bisa menjadi anggota grup. Pesan grup ikut dikirim ke layanan itu dan memakai kuotanya.</p>
+          <ul id="agents"></ul>
+          <button id="add-agent" data-icon="plus">Tambah AI</button>
+        </section>
+        <section class="setting">
+          <h3>Backup</h3>
+          <p>Berisi akun, sesi login, skills, dan prompt, dikunci dengan kata sandi Anda. Siapa pun yang punya file dan kata sandinya bisa masuk ke akun Muse Anda.</p>
+          <div class="row">
+            <button id="backup" data-icon="download">Buat backup</button>
+            <button id="restore">Pulihkan</button>
+          </div>
+        </section>
+      </div>
+      <p id="remote-note">Menghubungkan perangkat baru, mengatur VPN dan AI lain, serta backup hanya bisa dilakukan dari browser di laptop.</p>
+    </section>
+  </div>
+
+  <dialog id="dialog" aria-labelledby="dialog-title">
+    <form method="dialog">
+      <h2 id="dialog-title"></h2>
+      <div id="dialog-body"></div>
+      <p class="error" id="dialog-error" role="alert"></p>
+      <div class="row end">
+        <button type="button" id="dialog-cancel">Batal</button>
+        <button class="primary" id="dialog-ok" value="ok"></button>
+      </div>
+    </form>
+  </dialog>
+  <div id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

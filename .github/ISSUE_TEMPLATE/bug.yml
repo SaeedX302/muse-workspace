@@ -1,0 +1,32 @@
+name: Laporan bug
+description: Ada yang tidak berjalan semestinya
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Jangan menyertakan cookie, token, atau isi obrolan pribadi.
+  - type: textarea
+    id: masalah
+    attributes:
+      label: Apa yang terjadi, dan apa yang Anda harapkan?
+    validations:
+      required: true
+  - type: textarea
+    id: langkah
+    attributes:
+      label: Langkah untuk mengulangi
+    validations:
+      required: true
+  - type: input
+    id: versi
+    attributes:
+      label: Versi atau commit
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Terjadi di mana?
+      options: [Program laptop, Web, Android]
+    validations:
+      required: true

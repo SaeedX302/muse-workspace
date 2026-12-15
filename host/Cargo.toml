@@ -1,0 +1,31 @@
+[package]
+name = "muse-workspace"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[build-dependencies]
+tauri-build = "2"
+
+[dependencies]
+futures-util = "0.3"
+axum = { version = "0.8", features = ["ws"] }
+base64 = "0.22"
+muse-core = { path = "../core" }
+open = "5"
+qrcode = { version = "0.14", default-features = false, features = ["svg"] }
+rfd = "0.15"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tauri = { version = "2", features = ["tray-icon", "image-png"] }
+tauri-plugin-single-instance = "2"
+webview2-com = "0.39"
+tokio = { version = "1", features = ["io-util", "macros", "net", "process", "rt-multi-thread", "sync", "time"] }
+
+[dev-dependencies]
+tokio-tungstenite = "0.29"
+http-body-util = "0.1"
+tempfile = "3"
+tower = { version = "0.5", features = ["util"] }

@@ -1,0 +1,138 @@
+<h1 align="center">
+  <img src=".github/assets/logo.svg" width="44" height="44" align="absmiddle" alt="">
+  &nbsp;Muse Workspace
+</h1>
+
+<p align="center">
+  Kelola beberapa akun Muse dari laptop Windows dan HP.<br>
+  Bandingkan sisa kuota, pindah akun tanpa login ulang, dan lanjutkan obrolan.
+</p>
+
+<p align="center">
+  <a href="#instalasi-windows"><strong>Instalasi Windows</strong></a> &nbsp; · &nbsp;
+  <a href="#akun-pertama">Akun pertama</a> &nbsp; · &nbsp;
+  <a href="#akses-dari-hp">Akses dari HP</a> &nbsp; · &nbsp;
+  <a href="#backup-dan-privasi">Backup dan privasi</a> &nbsp; · &nbsp;
+  <a href="#solusi-cepat">Solusi cepat</a>
+</p>
+
+<p align="center">
+  <a href=".github/assets/muse-workspace.png"><img src=".github/assets/muse-workspace.png" width="100%" alt="Mode teks di laptop dan daftar akun di HP yang diurutkan berdasarkan sisa kuota"></a>
+  <br>
+  <sub>Tema terang di laptop dan tema gelap di HP. Semua akun dan percakapan dalam gambar adalah contoh.</sub>
+</p>
+
+Sesi setiap akun [Muse](https://muse.ai) tersimpan terpisah di laptop. Saat membuka ruang kerja dari HP, biarkan laptop menyala dan aplikasi berjalan.
+
+## Yang bisa Anda lakukan
+
+| Kebutuhan | Cara memakai |
+| --- | --- |
+| Memilih akun | Cari nama atau tag, saring berdasarkan status login, atau tekan **Sisa kuota** untuk mengurutkan akun. **Pakai akun terbaik** membuka akun dengan kuota paket terbanyak. Jika semua paket habis, aplikasi membandingkan kuota tambahan. |
+| Mengobrol | **Tampilan asli** menampilkan halaman Muse beserta gambar dan tombol. **Mode teks** lebih hemat data dan memudahkan penyalinan. |
+| Melanjutkan percakapan | **Lanjut di akun lain** menyiapkan konteks terakhir. Periksa isinya sebelum menekan **Kirim**. |
+| Membandingkan jawaban | Buat **Grup** dan pilih **Serentak**, **Tinjau**, atau **Estafet**. Anda juga bisa menambahkan Claude Code, Codex, atau API kompatibel OpenAI. |
+| Mengulang pekerjaan | Simpan **Prompt cepat**, gunakan berkas `SKILL.md`, dan buka **Tugas** untuk melihat jadwal dari semua akun. |
+| Memantau hasil | Aktifkan notifikasi Windows dan ekspor percakapan akun atau grup ke Markdown. Gambar dan lampiran tidak disertakan. |
+
+## Instalasi Windows
+
+Siapkan **Windows 10 atau 11**, koneksi internet, dan **Microsoft Edge WebView2 Runtime**. Pilih salah satu cara berikut.
+
+### Dari kode sumber
+
+Gunakan cara ini untuk mendapatkan perbaikan terbaru di `main`. Siapkan sekitar **5 GB** ruang kosong. Buka PowerShell dan pasang alat yang belum tersedia.
+
+```powershell
+winget install --id Git.Git --exact
+winget install --id Rustlang.Rustup --exact
+winget install --id BrechtSanders.WinLibs.POSIX.UCRT --exact
+```
+
+**Tutup lalu buka kembali PowerShell** agar perintah baru dikenali. Jalankan dari folder tempat Anda ingin menyimpan proyek.
+
+```powershell
+git clone https://github.com/ncholis/muse-workspace.git
+Set-Location muse-workspace
+rustup toolchain install stable-x86_64-pc-windows-gnu
+rustup override set stable-x86_64-pc-windows-gnu
+cargo build --locked
+.\mulai.cmd
+```
+
+Build pertama bisa memakan beberapa menit. Untuk pemakaian berikutnya, cukup klik dua kali **`mulai.cmd`**. Biarkan jendela terminalnya terbuka.
+
+### Lewat installer
+
+Jika ingin memasang tanpa kompilasi, masuk ke GitHub dan buka [daftar build Windows](https://github.com/ncholis/muse-workspace/actions/workflows/windows.yml).
+
+1. Pilih proses yang berhasil dan memiliki langkah **installer**. Buka bagian **Artifacts**.
+2. Unduh **installer-windows**, ekstrak ZIP, lalu jalankan berkas `.exe`.
+3. Buka **muse-workspace** dari menu Start.
+
+Installer dibuat secara manual atau saat tag versi diterbitkan. Artefak bisa kedaluwarsa dan belum tentu memuat perubahan terbaru. Jika unduhan tidak tersedia, gunakan cara dari kode sumber.
+
+> [!IMPORTANT]
+> Versi `mulai.cmd` menyimpan data di folder `.data` dalam proyek. Versi installer memakai `%LOCALAPPDATA%\io.github.ncholis.muse-workspace`. Jika berganti versi, [buat backup](#backup-dan-privasi) terlebih dahulu agar akun dapat dipulihkan.
+
+## Akun pertama
+
+1. Saat pertama dijalankan, aplikasi membuka browser. Jika belum terbuka, klik kanan ikon di dekat jam Windows, lalu pilih **Buka muse-workspace**.
+2. Tekan **Tambah**, beri nama akun, lalu pilih **Tambah dan login**.
+3. Masuk ke Muse di jendela laptop. Tunggu pemberitahuan **berhasil login** sebelum menutup jendela itu.
+4. Pilih akun di daftar. Jika daftar obrolan sampingan masih kosong, versi terbaru membuka **New side chat** secara otomatis. Anda sendiri yang mengirim pesan pertama.
+
+Di browser yang sudah terhubung, buka [localhost:7878](http://localhost:7878). Gunakan menu **⋯** pada akun untuk mengganti nama, menyematkan akun, login ulang, atau mengekspor obrolan.
+
+## Akses dari HP
+
+Gunakan browser HP melalui jaringan pribadi Tailscale. Aplikasi Android khusus belum tersedia.
+
+1. Pasang [Tailscale](https://tailscale.com/download) di laptop dan HP. Masuk dengan akun yang sama dan aktifkan koneksi di kedua perangkat.
+2. Di [pengaturan DNS Tailscale](https://login.tailscale.com/admin/dns), aktifkan **MagicDNS** dan **HTTPS Certificates**. Nama laptop akan tercatat di log sertifikat publik. Ganti dulu namanya jika mengandung informasi pribadi.
+3. Di PowerShell laptop, jalankan `tailscale serve --bg 7878`.
+4. Di browser laptop, buka **Pengaturan → Hubungkan perangkat**. Pindai kode QR dari HP dalam 10 menit dan buka tautannya.
+5. Ketuk **Akun** di menu bawah untuk memilih akun. Ketuk **Chat** untuk kembali ke percakapan.
+
+> [!WARNING]
+> Gunakan **Tailscale Serve**. **Funnel** membuka akses ke internet publik. Perangkat yang terhubung bisa mengendalikan Muse dan menyetujui tindakan. Jika perangkat hilang, pilih **Cabut akses** di laptop.
+
+Pemilihan lampiran dan login layanan lain tetap dilakukan di laptop. Akses HP belum diuji menyeluruh pada perangkat fisik.
+
+## Backup dan privasi
+
+- **Simpan sesi.** Di laptop, pilih **Pengaturan → Buat backup**. Gunakan kata sandi minimal 12 karakter. Simpan kata sandi dan berkas `.mwb` secara terpisah.
+- **Pindah laptop.** Pilih **Pengaturan → Pulihkan**. Backup mencakup akun, sesi, skills, dan prompt. Grup, konfigurasi AI lain, serta pengaturan VPN perlu disiapkan kembali.
+- **Lindungi data.** Jangan bagikan folder `.data`, kode penghubung, atau berkas konfigurasi VPN. Saat memakai AI lain di grup, teks yang dikirim ke anggota tersebut diproses oleh layanan yang dipilih.
+- **Atur jaringan.** Di **Pengaturan → Atur VPN**, pilih akun yang memakai WireGuard atau proxy. Jika jalur gagal atau negara tujuan tidak sesuai, aplikasi menutup jendela Muse yang memakai jalur itu. Koneksi WebView2 ke Microsoft dan layanan AI lain di grup tetap di luar VPN ini.
+
+## Memperbarui aplikasi
+
+Untuk versi kode sumber, klik kanan ikon di dekat jam Windows dan pilih **Keluar**. Buka PowerShell di folder proyek.
+
+```powershell
+git pull --ff-only
+cargo build --locked
+.\mulai.cmd
+```
+
+Muat ulang tab browser setelah aplikasi berjalan. Untuk versi installer, buat backup, keluar dari aplikasi, lalu pasang installer yang lebih baru jika tersedia.
+
+## Solusi cepat
+
+| Gejala | Langkah pertama |
+| --- | --- |
+| Browser meminta kode atau tidak terhubung | Pastikan aplikasi berjalan. Pilih **Buka muse-workspace** dari ikon di dekat jam. |
+| Halaman Muse tidak terbaca | Tekan **Tampilkan di sini**. Jika masih gagal, pilih **⋯ → Buka di laptop** dan periksa halaman Muse. |
+| Akun baru masih menampilkan **New side chat** | Periksa versi yang dipakai. Pada versi lama, tekan tombol tersebut di laptop, lalu coba tampilkan lagi. |
+| Akun hilang setelah berganti cara instalasi | Buka versi sebelumnya, buat backup, lalu pulihkan di versi baru. |
+| Build gagal dengan `os error 32` | Pilih **Keluar** dari ikon aplikasi sebelum mengulang build. |
+| `gcc` atau `dlltool` tidak ditemukan | Pastikan WinLibs sudah terpasang. Buka PowerShell baru dan periksa `gcc --version`. |
+
+Kuota dan obrolan dibaca dari halaman Muse. Perubahan pada situs dapat memengaruhi keduanya. Jika masalah berlanjut, [laporkan kendala](https://github.com/ncholis/muse-workspace/issues/new/choose) tanpa menyertakan data akun atau isi obrolan.
+
+---
+
+[Keamanan](SECURITY.md) · [Kontribusi](CONTRIBUTING.md) · [Lisensi MIT](LICENSE)
+
+Muse Workspace adalah proyek independen dan tidak berafiliasi dengan Meta. Gunakan setiap akun sesuai ketentuan layanan Muse.

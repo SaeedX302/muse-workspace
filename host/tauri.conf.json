@@ -1,0 +1,7 @@
+{
+  "productName": "muse-workspace",
+  "identifier": "io.github.ncholis.muse-workspace",
+  "build": {},
+  "app": { "windows": [], "security": { "csp": null } },
+  "bundle": { "active": true, "targets": ["nsis"], "icon": ["icons/icon.png", "icons/icon.ico"] }
+}

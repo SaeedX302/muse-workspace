@@ -1,0 +1,96 @@
+/* Kolom kuota sejajar agar akun bisa dibandingkan tanpa membuka detail. */
+.tank {
+  grid-area: 2 / 2; display: flex; flex-direction: column; gap: 12px;
+  border-right: 1px solid var(--line); padding: 0 18px;
+}
+.tank header { flex: none; gap: 4px; }
+.tank h2 { display: flex; align-items: baseline; gap: 7px; font-size: 1.06rem; }
+#account-count { font-size: .94rem; font-weight: 550; color: var(--muted); }
+#add-account { order: 2; padding: 0 10px; min-height: 34px; font-size: .87rem; gap: 4px; }
+#refresh-all { min-height: 34px; width: 34px; }
+.spinning .icon { animation: rotate 1.1s linear infinite; }
+@keyframes rotate { to { transform: rotate(360deg); } }
+.search { position: relative; color: var(--muted); }
+.search input { min-height: 39px; padding: 8px 12px 8px 38px; color: var(--ink); font-size: .92rem; }
+.search .icon { position: absolute; left: 12px; top: 50%; translate: 0 -50%; pointer-events: none; }
+.list-tools { display: flex; align-items: center; justify-content: space-between; }
+.list-tools > :is(button,select) {
+  border: none; width: auto; min-height: 32px; border-radius: 5px; padding: 0 3px;
+  font-size: .86rem; font-weight: 620; background: transparent; color: var(--muted);
+}
+.list-tools select { padding: 0; }
+.list-tools select option { color: var(--ink); background: var(--surface); }
+.list-tools button .icon { width: 16px; height: 16px; }
+.list-tools button[aria-pressed=true] { color: var(--accent); background: var(--tint); }
+.chips { gap: 6px; }
+.chips button { flex: none; padding: 5px 11px; font-weight: 550; max-width: 230px; text-overflow: ellipsis; display: block; overflow: hidden; min-height: 32px; font-size: .88rem; }
+.chips [aria-pressed=true] { color: var(--accent); border-color: var(--accent); background: var(--tint); }
+#tags { max-height: 80px; overflow: auto; }
+.account-scroll { flex: 1; min-height: 0; margin: -8px -15px 0; padding: 4px 6px 12px; overflow: auto; overscroll-behavior: contain; }
+.account { position: relative; min-width: 0; border-radius: 10px; color: var(--ink); }
+.account + .account { margin-top: 3px; }
+.account .choose {
+  width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 5px;
+  padding: 13px 40px 13px 11px; white-space: normal; text-align: left; border: none; border-radius: inherit;
+  background: transparent; color: inherit;
+}
+.account .choose:active { transform: none; }
+.account .more { position: absolute; top: 13px; right: 4px; width: 33px; color: var(--muted); }
+.account[aria-current] { background: var(--tint); }
+.account[aria-current] .choose:enabled:hover { background: color-mix(in srgb,var(--accent) 5%,var(--tint)); }
+.identity { display: flex; gap: 10px; align-items: center; text-align: left; min-width: 0; }
+.identity > :last-child { min-width: 0; }
+.identity strong { display: flex; align-items: center; gap: 5px; font-weight: 720; font-size: .98rem; letter-spacing: -.015em; }
+.identity strong span, .identity h2, .identity p, .status { display: block; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+.identity strong .icon { width: 13px; height: 13px; color: var(--accent); }
+.avatar {
+  position: relative; flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 11px;
+  font-weight: 780; font-size: .87rem; letter-spacing: -.02em; background: #dce4ed; color: #354f6d;
+}
+.tone-1 { background: #e6def1; color: #5b3e7d; }
+.tone-2 { background: #cde5d9; color: #235944; }
+.tone-3 { background: #f8ddcb; color: #883e1c; }
+.tone-4 { background: #d6e7eb; color: #295963; }
+.tone-5 { background: #f4e6be; color: #71531a; }
+.tone-6 { background: #edd7df; color: #853d54; }
+.avatar i { position: absolute; bottom: -2px; right: -2px; width: 11px; height: 11px; border-radius: 50%; border: 2px solid var(--surface); background: #ed9959; }
+.avatar i.online { background: #279a72; }
+.status, .details { display: block; font-size: .81rem; font-weight: 510; line-height: 1.55; color: var(--muted); margin-top: 2px; }
+.details { grid-column: 1 / -1; display: none; margin: 10px -24px 0 46px; overflow-wrap: anywhere; }
+.details span { display: block; }
+.account[aria-current] :is(.details:not(:empty),.status) { display: block; color: var(--soft); }
+.quota { display: grid; justify-items: end; gap: 6px; --level: var(--accent); }
+.quota.low { --level: var(--signal); }
+.quota.empty { --level: var(--danger); }
+.quota b { font-size: .99rem; font-weight: 740; color: var(--level); line-height: 1.1; }
+.gauge {
+  width: 58px; height: 7px; background: light-dark(#d8dbd5, #454c46);
+  mask: repeating-linear-gradient(90deg,#000 0 8%, transparent 8% 10%);
+}
+.gauge i { display: block; width: var(--left); height: 100%; background: var(--level); }
+.quick { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 3px; padding: 12px 0; border-top: 1px solid var(--line); }
+.quick button { font-size: .83rem; gap: 4px; }
+#best { padding-inline: 9px; }
+#best .icon { color: var(--signal); }
+#network { width: auto; padding: 0 5px; }
+#network.enabled { color: var(--green); }
+@media (max-width: 859px) {
+  .tank { grid-area: 2 / 1; padding: 10px 17px 0; border: none; }
+  .tank h2 { font-size: 1.36rem; }
+  .tank .search input { font-size: 16px; }
+  #add-account { min-height: 40px; padding-inline: 12px; }
+  #refresh-all { min-height: 40px; width: 40px; }
+  .list-tools > :is(button,select) { min-height: 36px; font-size: .92rem; }
+  .account .choose { padding: 16px 46px 16px 12px; }
+  .account .more { top: 14px; width: 39px; }
+  .identity strong { font-size: 1.04rem; }
+  .quota b { font-size: 1.06rem; }
+  .gauge { width: clamp(54px, 20vw, 100px); }
+  .quick { padding: 8px 0; }
+  .quick button { font-size: .9rem; }
+}
+@media (max-height: 540px) {
+  .tank { gap: 5px; padding-top: 2px; }
+  .quick { padding: 3px 0; }
+  .account-scroll { margin-top: 0; }
+}

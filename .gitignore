@@ -1,0 +1,17 @@
+/target/
+node_modules/
+android/src-tauri/gen/android/**/build/
+*.keystore
+*.jks
+keystore.properties
+.env
+*.mwb
+data.json
+profiles/
+.superpowers/
+/.data/
+/docs/
+/.docs/
+/AGENTS.md
+/THIRD_PARTY.md
+host/gen/
