@@ -45,7 +45,14 @@ pub fn find<'a>(data: &'a mut Data, id: &str) -> Outcome<&'a mut Group> {
 }
 
 /// Menyimpan pertanyaan beserta tempat jawabannya, lalu menjalankan putaran di latar belakang.
-pub fn start<E: Engine>(app: &Arc<App<E>>, group_id: &str, shown: &str, question: String) -> Outcome<()> {
+/// `to` berisi anggota yang diminta menjawab; kosong berarti semua.
+pub fn start<E: Engine>(
+    app: &Arc<App<E>>,
+    group_id: &str,
+    shown: &str,
+    question: String,
+    to: Vec<String>,
+) -> Outcome<()> {
     let mut running = app.running.lock().unwrap();
     if running.get(group_id).is_some_and(|task| !task.is_finished()) {
         return Err(Failure::new(StatusCode::CONFLICT, "grup_masih_menjawab"));
@@ -54,6 +61,9 @@ pub fn start<E: Engine>(app: &Arc<App<E>>, group_id: &str, shown: &str, question
         let mut names: Vec<_> = d.accounts.iter().map(|a| (a.id.clone(), a.alias.clone())).collect();
         names.extend(d.agents.iter().map(|a| (a.id.clone(), a.name.clone())));
         let g = find(d, group_id)?;
+        if to.iter().any(|id| !g.members.contains(id)) {
+            return Err(Failure::bad("bukan_anggota"));
+        }
         names.retain(|(id, _)| g.members.contains(id));
         let question_id = new_id();
         g.messages.push(GroupMessage {
@@ -61,6 +71,7 @@ pub fn start<E: Engine>(app: &Arc<App<E>>, group_id: &str, shown: &str, question
             name: "Anda".into(),
             text: shown.into(),
             status: ReplyStatus::Done,
+            to: to.clone(),
             created_at_ms: now_ms(),
             ..Default::default()
         });
@@ -78,12 +89,17 @@ pub fn start<E: Engine>(app: &Arc<App<E>>, group_id: &str, shown: &str, question
             g.messages.push(message);
             Some(seat)
         };
-        let seats: Vec<_> = g.members.iter().filter_map(|id| seat(id, false)).collect();
-        if seats.len() < 2 {
+        let seats: Vec<_> = g
+            .members
+            .iter()
+            .filter(|id| to.is_empty() || to.contains(id))
+            .filter_map(|id| seat(id, false))
+            .collect();
+        if seats.len() < if to.is_empty() { 2 } else { 1 } {
             return Err(Failure::bad("anggota_kurang"));
         }
         let summary = match g.mode {
-            GroupMode::Review => seat(&seats[0].account_id, true),
+            GroupMode::Review if seats.len() > 1 => seat(&seats[0].account_id, true),
             _ => None,
         };
         let extra = g.messages.len().saturating_sub(MAX_MESSAGES);

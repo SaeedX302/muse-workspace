@@ -27,6 +27,7 @@ const ERRORS = {
   unduhan_gagal: 'Unduhan gagal. Periksa internet dan ruang disk, lalu coba lagi.',
   checksum_berbeda: 'File unduhan tidak cocok dengan yang seharusnya, jadi dibuang.',
   anggota_kurang: 'Grup butuh 2 sampai 6 anggota.',
+  bukan_anggota: 'Anggota yang dipilih sudah tidak ada di grup. Pilih lagi.',
   agen_tidak_ada: 'Programnya tidak ditemukan di laptop. Pasang dulu, lalu nyalakan ulang muse-workspace.',
   alamat_api_tidak_sah: 'Isi alamat API dan modelnya. Alamat harus https, kecuali yang berjalan di laptop ini.',
   model_tidak_sah: 'Nama model tidak sah.',

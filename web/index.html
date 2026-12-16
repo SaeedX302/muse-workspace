@@ -136,8 +136,9 @@
       <form id="group-composer">
         <label class="sr" for="group-skill">Skill</label>
         <select id="group-skill"></select>
+        <div class="chips" id="group-to" role="group" aria-label="Anggota yang diminta menjawab"></div>
         <label class="sr" for="group-text">Pesan ke grup</label>
-        <textarea id="group-text" rows="1" maxlength="20000" placeholder="Tanya semua anggota"></textarea>
+        <textarea id="group-text" rows="1" maxlength="20000" placeholder="Tulis pesan, @ untuk memilih"></textarea>
         <button class="primary" id="group-send" data-icon="send" aria-label="Kirim" title="Kirim"></button>
         <button type="button" id="group-stop">Hentikan</button>
       </form>

@@ -167,6 +167,8 @@ pub struct GroupMessage {
     pub status: ReplyStatus,
     pub error: Option<String>,
     pub created_at_ms: i64,
+    /// ID anggota yang diminta menjawab. Kosong berarti semua.
+    pub to: Vec<String>,
     /// ID anggota yang sudah menerima pesan ini.
     pub seen_by: Vec<String>,
 }

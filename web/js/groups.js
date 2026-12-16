@@ -13,11 +13,27 @@ const group = () => state.groups.find((g) => g.id === groupId);
 const alias = (id) => state.accounts.find((a) => a.id === id)?.alias ?? state.agents.find((a) => a.id === id)?.name ?? 'Dihapus';
 /** Akun Muse dan AI lain. */
 const candidates = () => [...state.accounts.map((a) => ({ id: a.id, name: a.alias })), ...state.agents];
-const museCalls = (g) => g.members.filter((m) => state.accounts.some((a) => a.id === m)).length + (g.mode === 'review' && state.accounts.some((a) => a.id === g.members[0]) ? 1 : 0);
+/** Anggota yang diminta menjawab pesan berikutnya. Kosong berarti semua. */
+let groupTo = [];
+const chosenMembers = (g) => g.members.filter((m) => !groupTo.length || groupTo.includes(m));
+function museCalls(g) {
+  const isMuse = (id) => state.accounts.some((a) => a.id === id);
+  const chosen = chosenMembers(g);
+  return chosen.filter(isMuse).length + (g.mode === 'review' && chosen.length > 1 && isMuse(chosen[0]) ? 1 : 0);
+}
+function setGroupTo(ids) {
+  groupTo = ids;
+  renderGroups();
+}
 
 function renderGroups() {
   const g = group();
   if (!g) groupId = null;
+  groupTo = groupTo.filter((id) => g?.members.includes(id));
+  $('group-to').replaceChildren(...(groupTo.length ? ['Untuk:', ...groupTo.map((id) => h('button', {
+    type: 'button', textContent: `${alias(id)} ✕`, ariaLabel: `Batal memilih ${alias(id)}`,
+    onclick: () => { setGroupTo(groupTo.filter((x) => x !== id)); $('group-text').focus(); },
+  }))] : []));
   $('group-name').textContent = g ? g.name : 'Grup';
   $('group-meta').textContent = g ? `${MODES[g.mode][0]} · ${g.members.map(alias).join(', ')} · ${museCalls(g)} pesan Muse tiap kirim` : '';
   $('groups').hidden = Boolean(g);
@@ -33,6 +49,7 @@ function renderGroups() {
 function openGroup(id) {
   groupId = id;
   groupShown = '';
+  groupTo = [];
   $('group-text').value = '';
   $('group-messages').replaceChildren(h('p', { className: 'blank', textContent: 'Membuka grup…' }));
   renderGroups();
@@ -46,7 +63,8 @@ function groupMessage(m) {
     : m.status === 'failed' ? ERRORS[m.error] ?? detail(m.error) ?? 'Gagal menjawab.' : m.text;
   const kind = !m.account_id ? 'user' : waiting ? 'wait' : m.status === 'failed' ? 'failed' : m.summary ? 'summary' : '';
   return h('div', { className: 'said' },
-    m.account_id ? h('b', { textContent: m.summary ? `${m.name} · kesimpulan` : m.name }) : null,
+    m.account_id ? h('b', { textContent: m.summary ? `${m.name} · kesimpulan` : m.name })
+      : m.to.length ? h('b', { className: 'to', textContent: `untuk ${m.to.map(alias).join(', ')}` }) : null,
     h('div', { className: `msg ${kind}`, textContent: text }));
 }
 
@@ -89,8 +107,9 @@ $('group-composer').onsubmit = guard(async (e) => {
   if (!text.trim() || $('group-send').disabled || $('group-send').hidden) return;
   $('group-send').disabled = true;
   try {
-    await api('POST', `/groups/${id}/send`, { text, skill_id: $('group-skill').value || null });
+    await api('POST', `/groups/${id}/send`, { text, skill_id: $('group-skill').value || null, to: groupTo });
     if (groupId === id && $('group-text').value === text) $('group-text').value = '';
+    if (groupId === id) setGroupTo([]);
     pollGroup();
   } finally {
     $('group-send').disabled = false;

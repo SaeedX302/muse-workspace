@@ -601,6 +601,28 @@ async fn group_resends_what_a_failed_member_missed() {
 }
 
 #[tokio::test]
+async fn group_asks_only_the_chosen_member() {
+    let c = Client::new().await;
+    let (id, ids) = group(&c, "review").await;
+    let send = format!("/api/groups/{id}/send");
+    let wrong = c.post(&send, json!({ "text": "Halo?", "to": [ids[0], "tidak-ada"] })).await;
+    assert_eq!((wrong.status, &wrong.json()["error"]), (StatusCode::BAD_REQUEST, &json!("bukan_anggota")));
+    assert!(settled(&c, &id).await.is_empty());
+
+    c.post(&send, json!({ "text": "Satu?", "to": [ids[1]] })).await;
+    let messages = settled(&c, &id).await;
+    // Satu jawaban tidak perlu disimpulkan.
+    assert_eq!((messages.len(), &messages[0]["to"]), (2, &json!([ids[1]])));
+    assert!(c.app.engine.asked.lock().unwrap().iter().all(|a| a.0 == ids[1]));
+
+    c.post(&send, json!({ "text": "Dua?" })).await;
+    settled(&c, &id).await;
+    let asked = c.app.engine.asked.lock().unwrap().clone();
+    let other = asked.iter().find(|a| a.0 == ids[0]).unwrap();
+    assert!(other.1.contains("### Pemilik (untuk Riset)\n> Satu?") && other.1.contains("> jawaban ke-1"));
+}
+
+#[tokio::test]
 async fn group_relay_is_in_order_and_passes_answers() {
     let c = Client::new().await;
     let (id, ids) = group(&c, "relay").await;

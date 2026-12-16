@@ -996,14 +996,22 @@ async fn remove_group<E: Engine>(State(app): Shared<E>, Path(id): Path<String>) 
     done()
 }
 
+#[derive(Deserialize)]
+struct GroupQuestion {
+    text: String,
+    skill_id: Option<String>,
+    #[serde(default)]
+    to: Vec<String>,
+}
+
 async fn send_group<E: Engine>(
     State(app): Shared<E>,
     Path(id): Path<String>,
-    Json(body): Json<NewMessage>,
+    Json(body): Json<GroupQuestion>,
 ) -> Outcome {
     let text = required(&body.text, 20_000)?;
     let skill = app.skill(body.skill_id.as_deref())?;
-    groups::start(&app, &id, &text, skills::compose(skill.as_ref(), &text))?;
+    groups::start(&app, &id, &text, skills::compose(skill.as_ref(), &text), body.to)?;
     done()
 }
 

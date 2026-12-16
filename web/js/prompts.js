@@ -48,30 +48,36 @@ function removePrompt(p) {
 }
 $('add-prompt').onclick = () => editPrompt(null);
 
-/** Ketik `/` di awal pesan untuk memilih prompt atau skill. */
-function slashMenu(box, form, skillSelect) {
+/** Ketik `/` di awal pesan untuk memilih prompt atau skill, atau `@` untuk memilih dari `people`. */
+function slashMenu(box, form, skillSelect, people) {
   const list = h('ul', { className: 'slash', id: `${box.id}-slash`, role: 'listbox', hidden: true });
   form.append(list);
   box.setAttribute('aria-controls', list.id);
   let items = [];
   let at = 0;
   const close = () => { list.hidden = true; items = []; };
+  const mention = () => people && /(?:^|\s)@([^\s@]*)$/.exec(box.value.slice(0, box.selectionStart));
   const choose = (item) => {
     close();
-    if (item.skill) { skillSelect.value = item.skill; box.value = ''; } else box.value = item.text;
+    if (item.pick) {
+      const end = box.selectionStart;
+      box.setRangeText('', end - mention()[1].length - 1, end, 'end');
+      item.pick();
+    } else if (item.skill) { skillSelect.value = item.skill; box.value = ''; } else box.value = item.text;
     box.focus();
   };
   const draw = () => list.replaceChildren(...items.map((item, i) => {
     const row = h('li', { role: 'option', ariaSelected: String(i === at), onpointerdown: (e) => { e.preventDefault(); choose(item); } },
-      h('b', { textContent: `/${item.name}` }), h('span', { className: 'meta', textContent: item.skill ? 'skill' : 'prompt' }));
+      h('b', { textContent: `${item.pick ? '@' : '/'}${item.name}` }), h('span', { className: 'meta', textContent: item.pick ? 'anggota' : item.skill ? 'skill' : 'prompt' }));
     if (i === at) requestAnimationFrame(() => row.scrollIntoView({ block: 'nearest' }));
     return row;
   }));
   box.addEventListener('input', () => {
     const typed = /^\/([^\n]*)$/.exec(box.value);
-    if (!typed) return close();
-    const word = typed[1].toLowerCase();
-    items = [...state.prompts, ...state.skills.map((s) => ({ name: s.name, skill: s.id }))].filter((x) => x.name.toLowerCase().includes(word));
+    const named = mention();
+    if (!typed && !named) return close();
+    const word = (named ?? typed)[1].toLowerCase();
+    items = (named ? people() : [...state.prompts, ...state.skills.map((s) => ({ name: s.name, skill: s.id }))]).filter((x) => x.name.toLowerCase().includes(word));
     at = 0;
     list.hidden = !items.length;
     draw();
@@ -90,4 +96,5 @@ function slashMenu(box, form, skillSelect) {
   }, true);
 }
 slashMenu($('text'), $('composer'), $('skill'));
-slashMenu($('group-text'), $('group-composer'), $('group-skill'));
+slashMenu($('group-text'), $('group-composer'), $('group-skill'), () => (group()?.members ?? []).filter((id) => !groupTo.includes(id))
+  .map((id) => ({ name: alias(id), pick: () => setGroupTo([...groupTo, id]) })));
