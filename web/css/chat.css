@@ -91,6 +91,8 @@
 @media (min-width: 860px) {
   #group-live { grid-area: 1 / 2 / -1 / 3; border-left: 1px solid var(--line); }
   .chat:has(> #group-live:not([hidden])) { grid-template-columns: minmax(300px, 2fr) minmax(0, 3fr); }
+  .chat:has(> #group-live:not([hidden])) > header { flex-wrap: wrap; }
+  .chat:has(> #group-live:not([hidden])) > header > div { flex-basis: 100%; }
 }
 /* Daftar akun memberi tempat bagi halaman asli. */
 @media (min-width: 860px) and (max-width: 1500px) {

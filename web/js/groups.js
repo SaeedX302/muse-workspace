@@ -41,6 +41,7 @@ function renderGroups() {
   $('add-group').hidden = Boolean(g);
   $('group-prompts').hidden = !g || !state.prompts.length;
   for (const id of ['all-groups', 'edit-group', 'group-messages', 'group-composer']) $(id).hidden = !g;
+  if (!g) $('group-discuss').hidden = true;
   $('groups').replaceChildren(...(state.groups.length ? state.groups.map((x) => h('li', {}, h('button', { onclick: () => openGroup(x.id) },
     h('b', { textContent: x.name }),
     h('span', { className: 'meta', textContent: `${MODES[x.mode][0]} · ${x.members.map(alias).join(', ')}` }))))
@@ -50,6 +51,7 @@ function renderGroups() {
 function openGroup(id) {
   closePanel();
   groupId = id;
+  $('group-discuss').hidden = true;
   groupShown = '';
   groupTo = [];
   $('group-text').value = '';
@@ -105,6 +107,8 @@ async function loadGroup(run) {
     if (run !== groupRun) return;
     $('group-stop').hidden = !running;
     $('group-send').hidden = running;
+    const asked = g.messages.findLastIndex((m) => !m.account_id);
+    $('group-discuss').hidden = running || !g.messages.slice(asked + 1).some((m) => m.status === 'done');
     const key = JSON.stringify([g.messages, approvals]);
     if (key !== groupShown) {
       const box = $('group-messages');
@@ -140,6 +144,20 @@ $('group-composer').onsubmit = guard(async (e) => {
     $('group-send').disabled = false;
   }
 });
+$('group-discuss').onclick = () => {
+  const g = group();
+  const muse = g.members.filter((id) => state.accounts.some((a) => a.id === id)).length;
+  const rounds = field('Banyaknya putaran', {}, 'select');
+  rounds.input.append(...[1, 2, 3].map((n) => h('option', { value: n, textContent: `${n} putaran · ${n * muse} pesan Muse` })));
+  ask({
+    title: 'Diskusikan jawaban', ok: 'Mulai diskusi',
+    body: [h('p', { textContent: 'Anggota bergiliran menanggapi jawaban terakhir. Anda bisa menghentikannya kapan saja.' }), ...rounds.nodes],
+    submit: async () => {
+      await api('POST', `/groups/${g.id}/discuss`, { rounds: Number(rounds.input.value) });
+      pollGroup();
+    },
+  });
+};
 $('group-stop').onclick = guard(async () => { await api('POST', `/groups/${groupId}/stop`); pollGroup(); });
 
 function editGroup(g) {

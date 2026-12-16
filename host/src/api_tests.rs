@@ -675,6 +675,39 @@ async fn group_review_ends_with_first_member() {
 }
 
 #[tokio::test]
+async fn group_discussion_takes_turns_and_ends() {
+    let c = Client::new().await;
+    let (id, ids) = group(&c, "review").await;
+    let discuss = format!("/api/groups/{id}/discuss");
+    assert_eq!(c.post(&discuss, json!({ "rounds": 1 })).await.json()["error"], "belum_ada_jawaban");
+    c.post(&format!("/api/groups/{id}/send"), json!({ "text": "Halo?", "to": [ids[0]] })).await;
+    settled(&c, &id).await;
+    for rounds in [0, 4] {
+        assert_eq!(c.post(&discuss, json!({ "rounds": rounds })).await.status, StatusCode::BAD_REQUEST);
+    }
+    assert_eq!(c.post(&discuss, json!({ "rounds": 2 })).await.status, 200);
+    let messages = settled(&c, &id).await;
+    assert_eq!((messages.len(), &messages[5]["status"]), (6, &json!("done")));
+    let asked = c.app.engine.asked.lock().unwrap().clone();
+    let order: Vec<_> = asked[1..].iter().map(|a| a.0.as_str()).collect();
+    assert_eq!(order, [&ids[0], &ids[1], &ids[0], &ids[1]]);
+    // Yang tidak ditanya tadi menerima pertanyaannya, lalu tanggapan terbaru dari putaran yang sama.
+    assert!(asked[2].1.starts_with("Halo?") && asked[2].1.contains("> jawaban ke-2"));
+    assert!(asked[3].1.contains("> jawaban ke-3") && !asked[3].1.contains("Halo?"));
+}
+
+#[tokio::test]
+async fn group_discussion_stops_when_only_one_member_answers() {
+    let c = Client::new().await;
+    let (id, ids) = group(&c, "parallel").await;
+    *c.app.engine.silent.lock().unwrap() = Some(ids[1].clone());
+    c.post(&format!("/api/groups/{id}/send"), json!({ "text": "Halo?" })).await;
+    settled(&c, &id).await;
+    c.post(&format!("/api/groups/{id}/discuss"), json!({ "rounds": 3 })).await;
+    assert_eq!(settled(&c, &id).await.len(), 5);
+}
+
+#[tokio::test]
 async fn group_survives_a_failing_member() {
     let c = Client::new().await;
     let (id, ids) = group(&c, "review").await;

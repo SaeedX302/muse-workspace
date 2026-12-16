@@ -289,6 +289,7 @@ pub fn router<E: Engine>(app: Arc<App<E>>) -> Router {
         .route("/groups", post(add_group))
         .route("/groups/{id}", get(read_group).patch(edit_group).delete(remove_group))
         .route("/groups/{id}/send", post(send_group))
+        .route("/groups/{id}/discuss", post(discuss_group))
         .route("/groups/{id}/stop", post(stop_group))
         .route("/skills", post(add_skill))
         .route("/skills/{id}", put(edit_skill).delete(remove_skill))
@@ -1034,6 +1035,20 @@ async fn send_group<E: Engine>(
     let text = required(&body.text, 20_000)?;
     let skill = app.skill(body.skill_id.as_deref())?;
     groups::start(&app, &id, &text, skills::compose(skill.as_ref(), &text), body.to)?;
+    done()
+}
+
+#[derive(Deserialize)]
+struct Discussion {
+    rounds: u8,
+}
+
+async fn discuss_group<E: Engine>(
+    State(app): Shared<E>,
+    Path(id): Path<String>,
+    Json(body): Json<Discussion>,
+) -> Outcome {
+    groups::discuss(&app, &id, body.rounds)?;
     done()
 }
 

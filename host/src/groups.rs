@@ -38,6 +38,8 @@ struct Round {
     names: Vec<(String, String)>,
     seats: Vec<Seat>,
     summary: Option<Seat>,
+    /// Banyaknya putaran diskusi. Nol berarti menjawab pertanyaan baru.
+    discuss: u8,
 }
 
 pub fn find<'a>(data: &'a mut Data, id: &str) -> Outcome<&'a mut Group> {
@@ -58,13 +60,12 @@ pub fn start<E: Engine>(
         return Err(Failure::new(StatusCode::CONFLICT, "grup_masih_menjawab"));
     }
     let round = app.update(|d| {
-        let mut names: Vec<_> = d.accounts.iter().map(|a| (a.id.clone(), a.alias.clone())).collect();
-        names.extend(d.agents.iter().map(|a| (a.id.clone(), a.name.clone())));
+        let all = names(d);
         let g = find(d, group_id)?;
         if to.iter().any(|id| !g.members.contains(id)) {
             return Err(Failure::bad("bukan_anggota"));
         }
-        names.retain(|(id, _)| g.members.contains(id));
+        let names = in_order(g, &all);
         let question_id = new_id();
         g.messages.push(GroupMessage {
             id: question_id.clone(),
@@ -75,31 +76,15 @@ pub fn start<E: Engine>(
             created_at_ms: now_ms(),
             ..Default::default()
         });
-        let mut seat = |account_id: &String, summary: bool| {
-            let name = names.iter().find(|(id, _)| id == account_id)?.1.clone();
-            let message = GroupMessage {
-                id: new_id(),
-                account_id: Some(account_id.clone()),
-                name: name.clone(),
-                summary,
-                created_at_ms: now_ms(),
-                ..Default::default()
-            };
-            let seat = Seat { message_id: message.id.clone(), account_id: account_id.clone(), name };
-            g.messages.push(message);
-            Some(seat)
-        };
-        let seats: Vec<_> = g
-            .members
-            .iter()
-            .filter(|id| to.is_empty() || to.contains(id))
-            .filter_map(|id| seat(id, false))
-            .collect();
+        let chosen = names.iter().filter(|(id, _)| to.is_empty() || to.contains(id));
+        let seats: Vec<_> = chosen.map(|(id, name)| add_seat(g, id, name, false)).collect();
         if seats.len() < if to.is_empty() { 2 } else { 1 } {
             return Err(Failure::bad("anggota_kurang"));
         }
         let summary = match g.mode {
-            GroupMode::Review if seats.len() > 1 => seat(&seats[0].account_id, true),
+            GroupMode::Review if seats.len() > 1 => {
+                Some(add_seat(g, &seats[0].account_id, &seats[0].name, true))
+            }
             _ => None,
         };
         let extra = g.messages.len().saturating_sub(MAX_MESSAGES);
@@ -113,11 +98,76 @@ pub fn start<E: Engine>(
             seats,
             summary,
             names,
+            discuss: 0,
         })
     })?;
     let task = tokio::spawn(run(app.clone(), round));
     running.insert(group_id.into(), task.abort_handle());
     Ok(())
+}
+
+/// Anggota saling menanggapi jawaban atas pertanyaan terakhir, bergiliran sebanyak `rounds` putaran.
+pub fn discuss<E: Engine>(app: &Arc<App<E>>, group_id: &str, rounds: u8) -> Outcome<()> {
+    if !(1..=3).contains(&rounds) {
+        return Err(Failure::bad("isian_tidak_sah"));
+    }
+    let mut running = app.running.lock().unwrap();
+    if running.get(group_id).is_some_and(|task| !task.is_finished()) {
+        return Err(Failure::new(StatusCode::CONFLICT, "grup_masih_menjawab"));
+    }
+    let round = app.update(|d| {
+        let all = names(d);
+        let g = find(d, group_id)?;
+        let asked = g.messages.iter().rposition(|m| m.account_id.is_none());
+        let asked = asked.ok_or_else(|| Failure::bad("belum_ada_jawaban"))?;
+        if !g.messages[asked..].iter().any(|m| m.account_id.is_some() && m.status == ReplyStatus::Done) {
+            return Err(Failure::bad("belum_ada_jawaban"));
+        }
+        let names = in_order(g, &all);
+        if names.len() < 2 {
+            return Err(Failure::bad("anggota_kurang"));
+        }
+        Ok(Round {
+            group_id: g.id.clone(),
+            group_name: g.name.clone(),
+            mode: g.mode,
+            question: g.messages[asked].text.clone(),
+            question_id: g.messages[asked].id.clone(),
+            names,
+            seats: Vec::new(),
+            summary: None,
+            discuss: rounds,
+        })
+    })?;
+    let task = tokio::spawn(run(app.clone(), round));
+    running.insert(group_id.into(), task.abort_handle());
+    Ok(())
+}
+
+/// `(ID, nama)` semua akun dan AI lain.
+fn names(d: &Data) -> Vec<(String, String)> {
+    let accounts = d.accounts.iter().map(|a| (a.id.clone(), a.alias.clone()));
+    accounts.chain(d.agents.iter().map(|a| (a.id.clone(), a.name.clone()))).collect()
+}
+
+/// Nama anggota menurut urutan giliran.
+fn in_order(g: &Group, names: &[(String, String)]) -> Vec<(String, String)> {
+    g.members.iter().filter_map(|id| names.iter().find(|(n, _)| n == id).cloned()).collect()
+}
+
+/// Menyediakan tempat jawaban di akhir obrolan.
+fn add_seat(g: &mut Group, id: &str, name: &str, summary: bool) -> Seat {
+    let message = GroupMessage {
+        id: new_id(),
+        account_id: Some(id.into()),
+        name: name.into(),
+        summary,
+        created_at_ms: now_ms(),
+        ..Default::default()
+    };
+    let seat = Seat { message_id: message.id.clone(), account_id: id.into(), name: name.into() };
+    g.messages.push(message);
+    seat
 }
 
 /// Muse tetap menyelesaikan jawabannya sendiri; yang dihentikan hanya penantian dan langkah berikutnya.
@@ -142,7 +192,25 @@ pub fn close_unfinished(group: &mut Group, reason: &str) {
 
 async fn run<E: Engine>(app: Arc<App<E>>, round: Round) {
     let mut answers: Vec<Answer> = Vec::new();
-    if round.mode == GroupMode::Relay {
+    if round.discuss > 0 {
+        for _ in 0..round.discuss {
+            let before = answers.len();
+            for (id, name) in &round.names {
+                // Anggota bisa dikeluarkan atau dihapus selagi diskusi berjalan.
+                let seat = app.update(|d| {
+                    let g = find(d, &round.group_id)?;
+                    Ok(g.members.contains(id).then(|| add_seat(g, id, name, false)))
+                });
+                if let Ok(Some(seat)) = seat {
+                    answers.extend(ask(&app, &round, &seat, Some(group::DISCUSS)).await);
+                }
+            }
+            // Dengan satu suara tidak ada lagi yang bisa ditanggapi.
+            if answers.len() < before + 2 {
+                break;
+            }
+        }
+    } else if round.mode == GroupMode::Relay {
         for seat in &round.seats {
             answers.extend(ask(&app, &round, seat, Some(group::RELAY)).await);
         }
