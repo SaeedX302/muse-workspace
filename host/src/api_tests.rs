@@ -561,22 +561,43 @@ async fn group_parallel_asks_everyone_the_same() {
     assert_eq!(messages.len(), 3);
     assert!(messages.iter().all(|m| m["status"] == "done"));
     let asked = c.app.engine.asked.lock().unwrap().clone();
-    assert!(ids.iter().all(|i| asked.iter().any(|a| a.0 == *i && a.1 == "Halo?" && a.2 == "Halo?")));
+    assert!(ids.iter().all(|i| asked.iter().any(|a| a.0 == *i && a.1 == "Halo?" && a.2.ends_with("Halo?"))));
     let toast = c.app.engine.toasts.lock().unwrap()[0].clone();
     assert_eq!((toast.0.as_str(), toast.2), ("Tim selesai menjawab", format!("grup={id}")));
 }
 
 #[tokio::test]
-async fn group_second_round_carries_history_only_for_fresh_chats() {
+async fn group_second_round_carries_what_others_said() {
     let c = Client::new().await;
-    let (id, _) = group(&c, "parallel").await;
-    for text in ["Satu?", "Dua?"] {
+    let (id, ids) = group(&c, "parallel").await;
+    for text in ["Satu?", "Dua?", "Tiga?"] {
         c.post(&format!("/api/groups/{id}/send"), json!({ "text": text })).await;
         settled(&c, &id).await;
     }
-    let last = c.app.engine.asked.lock().unwrap().last().unwrap().clone();
-    assert_eq!(last.1, "Dua?");
-    assert!(last.2.contains("Anda: Satu?") && last.2.ends_with("Dua?") && !last.2.contains("Anda: Dua?"));
+    let asked = c.app.engine.asked.lock().unwrap().clone();
+    let mine: Vec<_> = asked.iter().filter(|a| a.0 == ids[0]).collect();
+    let (second, third) = (mine[1], mine[2]);
+    assert!(second.1.contains("### Riset\n> jawaban ke-") && second.1.ends_with("Dua?"));
+    assert!(!second.1.contains("### Kerja") && !second.1.contains("Satu?"));
+    assert!(second.2.contains("### Pemilik\n> Satu?") && second.2.contains("### Kerja"));
+    // Yang sudah diterima tidak dikirim lagi.
+    assert_eq!(third.1.matches("### Riset").count(), 1);
+}
+
+#[tokio::test]
+async fn group_resends_what_a_failed_member_missed() {
+    let c = Client::new().await;
+    let (id, ids) = group(&c, "parallel").await;
+    let send = format!("/api/groups/{id}/send");
+    *c.app.engine.silent.lock().unwrap() = Some(ids[1].clone());
+    c.post(&send, json!({ "text": "Satu?" })).await;
+    settled(&c, &id).await;
+    *c.app.engine.silent.lock().unwrap() = None;
+    c.post(&send, json!({ "text": "Dua?" })).await;
+    settled(&c, &id).await;
+    let asked = c.app.engine.asked.lock().unwrap().clone();
+    let last = asked.iter().rfind(|a| a.0 == ids[1]).unwrap();
+    assert!(last.1.contains("### Pemilik\n> Satu?") && last.1.contains("### Kerja\n> jawaban ke-"));
 }
 
 #[tokio::test]
@@ -587,7 +608,7 @@ async fn group_relay_is_in_order_and_passes_answers() {
     settled(&c, &id).await;
     let asked = c.app.engine.asked.lock().unwrap().clone();
     assert_eq!((asked[0].0.as_str(), asked[1].0.as_str()), (ids[0].as_str(), ids[1].as_str()));
-    assert!(!asked[0].1.contains("jawaban ke-") && asked[1].1.contains("### Kerja\njawaban ke-1"));
+    assert!(!asked[0].1.contains("jawaban ke-") && asked[1].1.contains("### Kerja\n> jawaban ke-1"));
 }
 
 #[tokio::test]
@@ -601,7 +622,7 @@ async fn group_review_ends_with_first_member() {
         (4, &json!(true), &json!("done"))
     );
     let last = c.app.engine.asked.lock().unwrap()[2].clone();
-    assert!(last.0 == ids[0] && last.1.contains("### Kerja") && last.1.contains("### Riset"));
+    assert!(last.0 == ids[0] && !last.1.contains("### Kerja") && last.1.contains("### Riset"));
 }
 
 #[tokio::test]
@@ -753,7 +774,7 @@ async fn agent_joins_a_group_and_keeps_its_key_secret() {
     let messages = settled(&c, &id).await;
     let text = messages[1]["text"].as_str().unwrap();
     assert!(text.starts_with("Bearer sk-rahasia|\"m:1\"|"), "{text} {:?}", messages[1]["error"]);
-    assert!(text.ends_with(&json!(tricky).to_string()), "{text}");
+    assert!(text.ends_with(&json!(tricky).to_string()[1..]), "{text}");
     assert_eq!(messages[2]["status"], "done");
 
     let saved = std::fs::read_to_string(&c.app.path).unwrap().replace(text, "");

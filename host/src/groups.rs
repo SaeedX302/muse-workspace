@@ -7,7 +7,7 @@ use crate::{
 };
 use axum::http::StatusCode;
 use muse_core::{
-    group::{self, Answer},
+    group::{self, Turn},
     model::{Agent, Data, Group, GroupMessage, GroupMode, ReplyStatus},
     new_id,
 };
@@ -15,6 +15,9 @@ use std::sync::Arc;
 
 /// Pesan yang disimpan per grup; yang lebih lama dibuang.
 const MAX_MESSAGES: usize = 200;
+
+/// `(nama, jawaban)`
+type Answer = (String, String);
 
 /// Satu jawaban yang ditunggu.
 #[derive(Clone)]
@@ -28,8 +31,11 @@ struct Round {
     group_id: String,
     group_name: String,
     mode: GroupMode,
+    /// Isi yang dikirim, termasuk instruksi skill.
     question: String,
-    history: String,
+    question_id: String,
+    /// `(ID, nama)` semua anggota.
+    names: Vec<(String, String)>,
     seats: Vec<Seat>,
     summary: Option<Seat>,
 }
@@ -48,9 +54,10 @@ pub fn start<E: Engine>(app: &Arc<App<E>>, group_id: &str, shown: &str, question
         let mut names: Vec<_> = d.accounts.iter().map(|a| (a.id.clone(), a.alias.clone())).collect();
         names.extend(d.agents.iter().map(|a| (a.id.clone(), a.name.clone())));
         let g = find(d, group_id)?;
-        let history = group::history(&g.messages);
+        names.retain(|(id, _)| g.members.contains(id));
+        let question_id = new_id();
         g.messages.push(GroupMessage {
-            id: new_id(),
+            id: question_id.clone(),
             name: "Anda".into(),
             text: shown.into(),
             status: ReplyStatus::Done,
@@ -86,9 +93,10 @@ pub fn start<E: Engine>(app: &Arc<App<E>>, group_id: &str, shown: &str, question
             group_name: g.name.clone(),
             mode: g.mode,
             question,
-            history,
+            question_id,
             seats,
             summary,
+            names,
         })
     })?;
     let task = tokio::spawn(run(app.clone(), round));
@@ -120,18 +128,17 @@ async fn run<E: Engine>(app: Arc<App<E>>, round: Round) {
     let mut answers: Vec<Answer> = Vec::new();
     if round.mode == GroupMode::Relay {
         for seat in &round.seats {
-            let text = group::relay(&round.question, &answers);
-            answers.extend(ask(&app, &round, seat, &text).await);
+            answers.extend(ask(&app, &round, seat, Some(group::RELAY)).await);
         }
     } else {
-        let all = round.seats.iter().map(|seat| ask(&app, &round, seat, &round.question));
+        let all = round.seats.iter().map(|seat| ask(&app, &round, seat, None));
         answers.extend(futures_util::future::join_all(all).await.into_iter().flatten());
     }
     if let Some(chair) = &round.summary {
         if answers.len() > 1 {
-            answers.extend(ask(&app, &round, chair, &group::review(&round.question, &answers)).await);
+            answers.extend(ask(&app, &round, chair, Some(group::REVIEW)).await);
         } else {
-            set(&app, &round.group_id, &chair.message_id, ReplyStatus::Failed, Err("kurang_jawaban".into()));
+            set(&app, &round.group_id, &chair.message_id, ReplyStatus::Failed, Some("kurang_jawaban".into()));
         }
     }
     let body = match answers.last() {
@@ -146,37 +153,54 @@ fn set<E: Engine>(
     group_id: &str,
     message_id: &str,
     status: ReplyStatus,
-    text: Result<String, String>,
+    error: Option<String>,
 ) {
     // Grup atau pesannya bisa sudah dihapus selama menunggu.
     let _ = app.update(|d| {
         if let Some(m) = find(d, group_id)?.messages.iter_mut().find(|m| m.id == message_id) {
             m.status = status;
-            match text {
-                Ok(text) => m.text = text,
-                Err(code) => m.error = Some(code),
-            }
+            m.error = error;
         }
         Ok(())
     });
 }
 
-async fn ask<E: Engine>(app: &App<E>, round: &Round, seat: &Seat, text: &str) -> Option<Answer> {
+/// Disusun saat giliran tiba, agar memuat jawaban yang baru selesai.
+fn turn<E: Engine>(app: &App<E>, round: &Round, seat: &Seat, follow: Option<&str>) -> Option<Turn> {
+    let g = app.update(|d| find(d, &round.group_id).cloned()).ok()?;
+    group::turn(&g, &seat.account_id, &round.question_id, &round.question, &round.names, follow)
+}
+
+/// Pesan baru dianggap diterima setelah dijawab. Bila gagal, pesannya dikirim lagi di giliran berikutnya.
+fn answered<E: Engine>(app: &App<E>, round: &Round, seat: &Seat, turn: &Turn, text: String) -> Answer {
+    let _ = app.update(|d| {
+        for m in &mut find(d, &round.group_id)?.messages {
+            if turn.seen.contains(&m.id) && !m.seen_by.contains(&seat.account_id) {
+                m.seen_by.push(seat.account_id.clone());
+            }
+            if m.id == seat.message_id {
+                m.status = ReplyStatus::Done;
+                m.text = text.clone();
+            }
+        }
+        Ok(())
+    });
+    (seat.name.clone(), text)
+}
+
+async fn ask<E: Engine>(app: &App<E>, round: &Round, seat: &Seat, follow: Option<&str>) -> Option<Answer> {
     let (group_id, message_id) = (&round.group_id, &seat.message_id);
     if let Some(agent) = app.agent(&seat.account_id) {
-        return ask_agent(app, round, seat, &agent, text).await;
+        return ask_agent(app, round, seat, &agent, follow).await;
     }
     let _turn = app.group_turns.acquire().await.ok()?;
-    set(app, group_id, message_id, ReplyStatus::Answering, Ok(String::new()));
-    let fresh = group::with_history(&round.history, text);
-    let result = app.engine.ask(&seat.account_id, group_id, text, &fresh).await;
+    set(app, group_id, message_id, ReplyStatus::Answering, None);
+    let turn = turn(app, round, seat, follow)?;
+    let result = app.engine.ask(&seat.account_id, group_id, &turn.text, &turn.fresh).await;
     match app.note_login(&seat.account_id, result) {
-        Ok(answer) => {
-            set(app, group_id, message_id, ReplyStatus::Done, Ok(answer.clone()));
-            Some((seat.name.clone(), answer))
-        }
+        Ok(answer) => Some(answered(app, round, seat, &turn, answer)),
         Err(failure) => {
-            set(app, group_id, message_id, ReplyStatus::Failed, Err(failure.1));
+            set(app, group_id, message_id, ReplyStatus::Failed, Some(failure.1));
             None
         }
     }
@@ -188,17 +212,15 @@ async fn ask_agent<E: Engine>(
     round: &Round,
     seat: &Seat,
     agent: &Agent,
-    text: &str,
+    follow: Option<&str>,
 ) -> Option<Answer> {
     let (group_id, message_id) = (&round.group_id, &seat.message_id);
-    set(app, group_id, message_id, ReplyStatus::Answering, Ok(String::new()));
-    match agents::ask(agent, &app.agent_dir(), &group::with_history(&round.history, text)).await {
-        Ok(answer) => {
-            set(app, group_id, message_id, ReplyStatus::Done, Ok(answer.clone()));
-            Some((seat.name.clone(), answer))
-        }
+    set(app, group_id, message_id, ReplyStatus::Answering, None);
+    let turn = turn(app, round, seat, follow)?;
+    match agents::ask(agent, &app.agent_dir(), &turn.fresh).await {
+        Ok(answer) => Some(answered(app, round, seat, &turn, answer)),
         Err(code) => {
-            set(app, group_id, message_id, ReplyStatus::Failed, Err(code));
+            set(app, group_id, message_id, ReplyStatus::Failed, Some(code));
             None
         }
     }
