@@ -203,14 +203,17 @@ $('add-device').onclick = guard(async () => {
   const { code, url, qr } = await api('POST', '/pairing');
   const box = $('pairing');
   box.hidden = false;
+  const typed = h('strong', { textContent: `${code.slice(0, 4)}-${code.slice(4)}` });
   if (!url) {
-    box.replaceChildren(h('p', { textContent: 'Tailscale belum aktif di laptop ini. Buka Tailscale, login, lalu tekan tombol di atas lagi setelah 30 detik.' }));
+    box.replaceChildren(
+      h('p', { textContent: `Untuk browser lain di laptop ini, buka ${location.origin} dan ketik kode ini. Berlaku 10 menit untuk satu perangkat.` }), typed,
+      h('p', { textContent: 'Untuk HP, Tailscale harus aktif. Buka Tailscale di laptop, login, lalu tekan tombol di atas lagi setelah 30 detik.' }));
     return;
   }
   box.replaceChildren(
     h('p', { textContent: 'Di HP, aktifkan Tailscale dengan akun yang sama, lalu pindai kode ini dengan kamera. Berlaku 10 menit untuk satu perangkat.' }),
     h('img', { src: `data:image/svg+xml,${encodeURIComponent(qr)}`, alt: 'Kode QR untuk menghubungkan perangkat' }),
-    h('strong', { textContent: `${code.slice(0, 4)}-${code.slice(4)}` }),
+    typed,
     h('p', { textContent: `Atau buka ${new URL(url).origin} dan ketik kode di atas.` }));
 });
 
