@@ -4,7 +4,10 @@ use crate::{engine::EngineError, muse::eval};
 use base64::{engine::general_purpose::STANDARD, Engine as _};
 use serde::Deserialize;
 use serde_json::{json, Value};
-use std::time::Duration;
+use std::{
+    sync::atomic::{AtomicU32, Ordering},
+    time::Duration,
+};
 use tauri::WebviewWindow;
 use tokio::{
     sync::{broadcast, mpsc, watch},
@@ -188,6 +191,25 @@ const PROBE: &str = r#"JSON.stringify({
   editing: Boolean(document.activeElement?.matches('input, textarea, [contenteditable="true"], [role="textbox"]')),
 })"#;
 
+/// Jendela Muse aslinya lebar, dengan panel status di samping obrolan. Setelah halaman dipersempit untuk siaran,
+/// panel itu menutupi obrolan, dan Muse tidak selalu menutupnya sendiri.
+async fn uncover(win: WebviewWindow, on_muse: fn(&WebviewWindow) -> bool) {
+    let mut found = false;
+    for _ in 0..10 {
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        if !on_muse(&win) {
+            continue;
+        }
+        // Escape pertama bisa hanya menutup keterangan tombol, jadi diulang sampai panelnya hilang.
+        match eval(&win, include_str!("scripts/status_panel.js")).await {
+            Ok(state) if state["open"] == true => found = true,
+            // Setelah itu berhenti, agar panel yang dibuka pengguna tidak ikut ditutup.
+            Ok(_) if found => return,
+            _ => {}
+        }
+    }
+}
+
 /// Jeda antargambar, agar animasi halaman tidak menghabiskan kuota data.
 const FRAME_GAP: Duration = Duration::from_millis(60);
 
@@ -201,6 +223,8 @@ pub struct LiveView<L> {
     /// Bernilai salah setelah penonton lain mengambil alih.
     active: Box<dyn Fn() -> bool + Send + Sync>,
     tasks: [JoinHandle<()>; 2],
+    on_muse: fn(&WebviewWindow) -> bool,
+    width: AtomicU32,
     _lease: L,
 }
 
@@ -251,7 +275,17 @@ impl<L: Send + 'static> LiveView<L> {
         // Penonton sebelumnya bisa masih terhubung. Mulai sekali, ukuran mengikuti halaman.
         call(&win, "Page.stopScreencast", &json!({}));
         call(&win, "Page.startScreencast", &json!({ "format": "jpeg", "quality": 70 }));
-        Ok(Self { win, frames, events, shown: None, active, tasks: [forward, watch], _lease: lease })
+        Ok(Self {
+            win,
+            frames,
+            events,
+            shown: None,
+            active,
+            tasks: [forward, watch],
+            on_muse,
+            width: AtomicU32::new(0),
+            _lease: lease,
+        })
     }
 }
 
@@ -287,6 +321,12 @@ impl<L: Send + 'static> View for LiveView<L> {
     fn input(&self, input: Input) {
         if !(self.active)() || self.tasks[1].is_finished() {
             return;
+        }
+        // Papan ketik ponsel hanya mengubah tinggi, jadi panel yang sengaja dibuka tidak ikut tertutup.
+        if let Input::Size { w, .. } = input {
+            if self.width.swap(w, Ordering::Relaxed) != w {
+                tokio::spawn(uncover(self.win.clone(), self.on_muse));
+            }
         }
         for (method, params) in input.commands() {
             call(&self.win, method, &params);
