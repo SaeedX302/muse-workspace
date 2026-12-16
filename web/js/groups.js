@@ -29,6 +29,7 @@ function setGroupTo(ids) {
 function renderGroups() {
   const g = group();
   if (!g) groupId = null;
+  if (panel && !g?.members.includes(panel)) closePanel();
   groupTo = groupTo.filter((id) => g?.members.includes(id));
   $('group-to').replaceChildren(...(groupTo.length ? ['Untuk:', ...groupTo.map((id) => h('button', {
     type: 'button', textContent: `${alias(id)} ✕`, ariaLabel: `Batal memilih ${alias(id)}`,
@@ -47,6 +48,7 @@ function renderGroups() {
 }
 
 function openGroup(id) {
+  closePanel();
   groupId = id;
   groupShown = '';
   groupTo = [];
@@ -57,35 +59,58 @@ function openGroup(id) {
 }
 $('all-groups').onclick = () => { groupId = null; renderGroups(); pollGroup(); };
 
-function groupMessage(m) {
+const AGENT_KINDS = { api: 'API', claude: 'Claude Code', codex: 'Codex' };
+/** Foto profil. Akun Muse membuka halaman aslinya; AI lain hanya punya keterangan. */
+function profile(id, name, waiting) {
+  const a = state.accounts.find((x) => x.id === id);
+  const agent = state.agents.find((x) => x.id === id);
+  const face = avatar(a ?? { id, alias: name });
+  if (!a) face.querySelector('i').remove();
+  if (!a && !agent) return h('span', { className: 'who' }, face);
+  if (waiting) face.append(h('em', { textContent: '!' }));
+  const b = h('button', {
+    type: 'button', className: 'who',
+    title: a ? 'Buka halaman Muse' : 'Tentang AI ini',
+    ariaLabel: `${a ? 'Buka halaman Muse' : 'Tentang'} ${name}${waiting ? ', menunggu persetujuan' : ''}`,
+    onclick: () => (a ? openPanel(id) : toast(`${name} · ${AGENT_KINDS[agent.kind]} · ${agent.model || 'model bawaan'}. AI ini tidak punya halaman Muse.`)),
+  }, face);
+  b.dataset.id = id;
+  return b;
+}
+
+function groupMessage(m, approvals) {
+  const approve = m.status === 'answering' && approvals.includes(m.account_id);
   const waiting = m.status === 'waiting' || m.status === 'answering';
-  const text = m.status === 'waiting' ? 'Menunggu giliran…' : m.status === 'answering' ? 'Sedang menjawab…'
+  const text = m.status === 'waiting' ? 'Menunggu giliran…' : m.status === 'answering' ? (approve ? 'Menunggu persetujuan Anda. Klik foto profilnya.' : 'Sedang menjawab…')
     : m.status === 'failed' ? ERRORS[m.error] ?? detail(m.error) ?? 'Gagal menjawab.' : m.text;
   const kind = !m.account_id ? 'user' : waiting ? 'wait' : m.status === 'failed' ? 'failed' : m.summary ? 'summary' : '';
-  return h('div', { className: 'said' },
-    m.account_id ? h('b', { textContent: m.summary ? `${m.name} · kesimpulan` : m.name })
-      : m.to.length ? h('b', { className: 'to', textContent: `untuk ${m.to.map(alias).join(', ')}` }) : null,
-    h('div', { className: `msg ${kind}`, textContent: text }));
+  const bubble = h('div', { className: `msg ${kind}`, textContent: text });
+  if (!m.account_id) {
+    return h('div', { className: 'said' },
+      m.to.length ? h('b', { className: 'to', textContent: `untuk ${m.to.map(alias).join(', ')}` }) : null, bubble);
+  }
+  return h('div', { className: 'said member' }, profile(m.account_id, m.name, approve),
+    h('div', {}, h('b', { textContent: m.summary ? `${m.name} · kesimpulan` : m.name }), bubble));
 }
 
 function pollGroup() {
   clearTimeout(groupTimer);
   groupRun++;
-  if (groupId && document.visibilityState === 'visible' && document.body.dataset.screen === 'siap' && document.body.dataset.tab === 'grup') loadGroup(groupRun);
+  if (groupId && groupVisible()) loadGroup(groupRun);
 }
 async function loadGroup(run) {
   let wait = 2000;
   try {
-    const { group: g, running } = await api('GET', `/groups/${groupId}`);
+    const { group: g, running, approvals } = await api('GET', `/groups/${groupId}`);
     if (run !== groupRun) return;
     $('group-stop').hidden = !running;
     $('group-send').hidden = running;
-    const key = JSON.stringify(g.messages);
+    const key = JSON.stringify([g.messages, approvals]);
     if (key !== groupShown) {
       const box = $('group-messages');
       const atEnd = !groupShown || box.scrollHeight - box.scrollTop - box.clientHeight < 80;
       groupShown = key;
-      box.replaceChildren(...(g.messages.length ? g.messages.map(groupMessage) : [h('p', { className: 'blank', textContent: MODES[g.mode][1] })]));
+      box.replaceChildren(...(g.messages.length ? g.messages.map((m) => groupMessage(m, approvals)) : [h('p', { className: 'blank', textContent: MODES[g.mode][1] })]));
       if (atEnd) box.scrollTop = box.scrollHeight;
     }
   } catch (e) {

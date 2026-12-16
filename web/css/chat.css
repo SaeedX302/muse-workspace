@@ -28,9 +28,15 @@
 .msg { max-width: min(85%, 70ch); width: fit-content; overflow-wrap: anywhere; white-space: pre-wrap; line-height: 1.75; margin-bottom: 16px; font-size: 1.05rem; background: transparent; border-radius: 0; padding: 6px 0; }
 .msg.user { margin-left: auto; background: var(--well); color: var(--ink); border-radius: 18px; padding: 12px 18px; }
 .said { margin-bottom: 16px; }
-.said > b { display: block; margin-bottom: 6px; font-size: .9rem; color: var(--soft); }
+.member { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: start; }
+.member .msg { background: var(--tint); border-radius: 4px 18px 18px 18px; padding: 10px 16px; }
+.who { display: grid; place-items: center; min-width: 44px; min-height: 44px; padding: 0; border: 0; background: none; border-radius: 50%; }
+.who em { position: absolute; top: -5px; right: -5px; width: 19px; height: 19px; border-radius: 50%; display: grid; place-items: center; background: var(--danger); color: var(--surface); font-size: .8rem; font-style: normal; font-weight: 800; }
+[data-view=grup] > :not(#group-live) { grid-column: 1; }
+#group-live { display: grid; grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr); min-width: 0; min-height: 0; background: var(--surface); }
+.said b { display: block; margin-bottom: 6px; font-size: .9rem; color: var(--soft); }
 .said .msg { margin-bottom: 0; }
-.said .summary { background: var(--tint); padding: 12px 16px; border-radius: 12px; }
+.said .summary { outline: 1px solid var(--accent); }
 .said .wait { color: var(--muted); }
 .said .failed { color: var(--danger); }
 #live { grid-row: 3; position: relative; min-height: 0; overflow: hidden; }
@@ -72,7 +78,7 @@
 #send, #group-send { width: 40px; height: 40px; padding: 0; border-radius: 50%; }
 #send .icon, #group-send .icon { width: 22px; height: 22px; stroke-width: 2.3; }
 #group-to { grid-column: 1 / -1; color: var(--muted); font-size: .86rem; }
-.said > .to { text-align: right; }
+.said .to { text-align: right; }
 .slash { position: absolute; bottom: 100%; left: 0; right: 0; max-height: 28dvh; overflow-y: auto; margin-bottom: 5px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); z-index: 2; }
 .slash li { display: flex; gap: 8px; align-items: baseline; min-height: 44px; padding: 10px 14px; cursor: pointer; }
 .slash li[aria-selected=true] { background: var(--tint); }
@@ -82,6 +88,18 @@
 #groups span { font-weight: 500; }
 #group-name { overflow-wrap: anywhere; }
 #group-meta { overflow-wrap: anywhere; }
+@media (min-width: 860px) {
+  #group-live { grid-area: 1 / 2 / -1 / 3; border-left: 1px solid var(--line); }
+  .chat:has(> #group-live:not([hidden])) { grid-template-columns: minmax(300px, 2fr) minmax(0, 3fr); }
+}
+/* Daftar akun memberi tempat bagi halaman asli. */
+@media (min-width: 860px) and (max-width: 1500px) {
+  .app:has(#group-live:not([hidden])) { grid-template-columns: 82px 0 minmax(0, 1fr); }
+  .app:has(#group-live:not([hidden])) :is(.tank, .brand) { display: none; }
+}
+@media (max-width: 859px) {
+  #group-live { position: absolute; inset: 0; z-index: 3; }
+}
 @media (max-width: 1200px) {
   .actions button:not(#mode) span { display: none; }
   .chat .actions button { padding-inline: 9px; }

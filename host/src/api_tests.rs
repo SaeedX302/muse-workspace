@@ -39,6 +39,7 @@ struct Fake {
     /// Akun yang tidak menjawab.
     silent: Mutex<Option<String>>,
     slow: AtomicBool,
+    group_open: AtomicBool,
     pending: Mutex<Vec<(String, Alert)>>,
     filled: Mutex<Vec<String>>,
     network: Mutex<AppliedNetwork>,
@@ -75,9 +76,15 @@ impl View for FakeView {
 impl Engine for Fake {
     type View = FakeView;
 
-    async fn view(&self, _: &str) -> Result<FakeView, EngineError> {
+    async fn view(&self, _: &str, group: Option<&str>) -> Result<FakeView, EngineError> {
         self.check()?;
+        if group.is_some() && !self.group_open.load(Ordering::SeqCst) {
+            return Err(EngineError::GroupClosed);
+        }
         Ok(FakeView(self.inputs.clone(), false))
+    }
+    fn approvals(&self, _: &str) -> Vec<String> {
+        vec!["menunggu".into()]
     }
     async fn quota(&self, _: &str) -> Result<Quota, EngineError> {
         self.check()?;
@@ -470,7 +477,7 @@ async fn static_files_have_csp() {
 /// Server sungguhan, karena `oneshot` tidak mendukung WebSocket.
 async fn open_view(
     c: &Client,
-    id: &str,
+    path: &str,
     origin: Option<&str>,
 ) -> Result<
     tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>,
@@ -481,7 +488,7 @@ async fn open_view(
     let address = listener.local_addr().unwrap();
     let router = router(c.app.clone());
     tokio::spawn(async move { axum::serve(listener, router).await });
-    let mut request = format!("ws://{address}/api/accounts/{id}/view").into_client_request().unwrap();
+    let mut request = format!("ws://{address}/api/accounts/{path}").into_client_request().unwrap();
     request.headers_mut().insert(header::HOST, LOCAL.parse().unwrap());
     request.headers_mut().insert(header::COOKIE, c.cookie.parse().unwrap());
     if let Some(origin) = origin {
@@ -494,12 +501,12 @@ async fn open_view(
 async fn view_needs_same_origin() {
     let c = Client::new().await;
     let id = c.add("Kerja").await;
-    assert!(open_view(&c, &id, None).await.is_err());
-    assert!(open_view(&c, &id, Some("https://evil.example")).await.is_err());
-    assert!(open_view(&c, "tidak-ada", Some("http://localhost:7878")).await.is_err());
+    assert!(open_view(&c, &format!("{id}/view"), None).await.is_err());
+    assert!(open_view(&c, &format!("{id}/view"), Some("https://evil.example")).await.is_err());
+    assert!(open_view(&c, "tidak-ada/view", Some("http://localhost:7878")).await.is_err());
     let mut stranger = Client::unpaired().await;
     stranger.app = c.app.clone();
-    assert!(open_view(&stranger, &id, Some("http://localhost:7878")).await.is_err());
+    assert!(open_view(&stranger, &format!("{id}/view"), Some("http://localhost:7878")).await.is_err());
 }
 
 #[tokio::test]
@@ -507,7 +514,7 @@ async fn view_streams_and_stops_when_device_is_revoked() {
     use futures_util::{SinkExt, StreamExt};
     let c = Client::new().await;
     let id = c.add("Kerja").await;
-    let mut ws = open_view(&c, &id, Some("http://localhost:7878")).await.unwrap();
+    let mut ws = open_view(&c, &format!("{id}/view"), Some("http://localhost:7878")).await.unwrap();
     assert_eq!(ws.next().await.unwrap().unwrap().into_data().as_ref(), [0xff, 0xd8]);
     ws.send(r#"{"t":"text","text":"hai"}"#.into()).await.unwrap();
     ws.send(r#"{"method":"Runtime.evaluate"}"#.into()).await.unwrap();
@@ -528,9 +535,29 @@ async fn view_reports_expired_session() {
     let c = Client::new().await;
     let id = c.add("Kerja").await;
     c.app.engine.expired.store(true, Ordering::SeqCst);
-    let mut ws = open_view(&c, &id, Some("http://localhost:7878")).await.unwrap();
+    let mut ws = open_view(&c, &format!("{id}/view"), Some("http://localhost:7878")).await.unwrap();
     let end = ws.next().await.unwrap().unwrap();
     assert_eq!(end.into_text().unwrap().as_str(), r#"{"end":"perlu_login"}"#);
+}
+
+#[tokio::test]
+async fn view_can_show_the_group_chat() {
+    use futures_util::StreamExt;
+    let c = Client::new().await;
+    let (id, ids) = group(&c, "parallel").await;
+    let outsider = c.add("Lain").await;
+    let origin = Some("http://localhost:7878");
+    assert!(open_view(&c, &format!("{outsider}/view?group={id}"), origin).await.is_err());
+    assert!(open_view(&c, &format!("{}/view?group=tidak-ada", ids[0]), origin).await.is_err());
+
+    let path = format!("{}/view?group={id}", ids[0]);
+    let mut ws = open_view(&c, &path, origin).await.unwrap();
+    let end = ws.next().await.unwrap().unwrap();
+    assert_eq!(end.into_text().unwrap().as_str(), r#"{"end":"obrolan_grup_tertutup"}"#);
+    c.app.engine.group_open.store(true, Ordering::SeqCst);
+    let mut ws = open_view(&c, &path, origin).await.unwrap();
+    assert_eq!(ws.next().await.unwrap().unwrap().into_data().as_ref(), [0xff, 0xd8]);
+    assert_eq!(c.get(&format!("/api/groups/{id}")).await.json()["approvals"], json!(["menunggu"]));
 }
 
 async fn group(c: &Client, mode: &str) -> (String, [String; 2]) {

@@ -66,7 +66,7 @@ $('pair').onsubmit = async (e) => {
 setMode(mode);
 $('retry').onclick = start;
 for (const b of document.querySelectorAll('nav button:not(#open-tasks)')) b.onclick = () => go(b.dataset.tab);
-document.addEventListener('visibilitychange', () => { if (chatVisible()) pollSoon(); else closeLive(); pollGroup(); refreshStale(); });
+document.addEventListener('visibilitychange', () => { resumeLive(); pollGroup(); refreshStale(); });
 window.addEventListener('hashchange', () => { if (location.hash) start(); });
 wide.addEventListener('change', () => go(document.body.dataset.tab));
 setInterval(refreshStale, 60000);

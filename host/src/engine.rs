@@ -21,6 +21,10 @@ pub enum EngineError {
     Busy,
     /// Akun sedang menjawab untuk grup.
     InGroup,
+    /// Obrolan sampingan milik grup tidak lagi terbuka di akun ini.
+    GroupClosed,
+    /// Halaman berpindah ke obrolan lain selagi jawaban grup ditunggu.
+    Moved,
     /// Pesan terkirim dari halaman, tetapi Muse tidak mulai menjawab.
     NoReaction,
     /// Jalur VPN tidak siap, jadi Muse sengaja tidak dibuka.
@@ -48,7 +52,10 @@ pub trait Engine: Send + Sync + 'static {
     type View: View;
 
     /// Menyiarkan halaman akun. Penonton baru menggantikan yang lama.
-    fn view(&self, id: &str) -> impl Future<Output = Reply<Self::View>> + Send;
+    /// Dengan `group`, yang disiarkan obrolan grup itu, dan hanya bila masih terbuka.
+    fn view(&self, id: &str, group: Option<&str>) -> impl Future<Output = Reply<Self::View>> + Send;
+    /// Akun yang menunggu persetujuan pemilik selagi menjawab `group`.
+    fn approvals(&self, group: &str) -> Vec<String>;
     fn quota(&self, id: &str) -> impl Future<Output = Reply<Quota>> + Send;
     fn read(&self, id: &str) -> impl Future<Output = Reply<Chat>> + Send;
     fn send(&self, id: &str, text: &str) -> impl Future<Output = Reply<()>> + Send;

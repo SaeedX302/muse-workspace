@@ -9,7 +9,7 @@ use axum::{
     body::Bytes,
     extract::{
         ws::{Message, WebSocket},
-        DefaultBodyLimit, Path, Request, State, WebSocketUpgrade,
+        DefaultBodyLimit, Path, Query, Request, State, WebSocketUpgrade,
     },
     http::{header, HeaderMap, Method, StatusCode},
     middleware::{self, Next},
@@ -79,6 +79,8 @@ impl From<EngineError> for Failure {
             EngineError::PageChanged => Self::new(StatusCode::BAD_GATEWAY, "halaman_berubah"),
             EngineError::Timeout => Self::new(StatusCode::GATEWAY_TIMEOUT, "waktu_habis"),
             EngineError::InGroup => Self::new(StatusCode::CONFLICT, "dipakai_grup"),
+            EngineError::GroupClosed => Self::new(StatusCode::CONFLICT, "obrolan_grup_tertutup"),
+            EngineError::Moved => Self::new(StatusCode::CONFLICT, "obrolan_berpindah"),
             EngineError::NoReaction => Self::new(StatusCode::GATEWAY_TIMEOUT, "tidak_dijawab"),
             EngineError::Network(code) => Self::new(StatusCode::SERVICE_UNAVAILABLE, code),
             EngineError::Busy => Self::new(StatusCode::TOO_MANY_REQUESTS, "siaran_penuh"),
@@ -579,20 +581,39 @@ async fn continue_chat<E: Engine>(State(app): Shared<E>, Path(id): Path<String>)
     Ok(Json(json!({ "account_id": target, "draft": skills::handoff(&messages) })))
 }
 
+#[derive(Deserialize)]
+struct ViewQuery {
+    group: Option<String>,
+}
+
 async fn view<E: Engine>(
     State(app): Shared<E>,
     Path(id): Path<String>,
+    Query(query): Query<ViewQuery>,
     device: axum::Extension<Device>,
     upgrade: WebSocketUpgrade,
 ) -> Outcome<Response> {
     app.account(&id)?;
+    if let Some(group) = &query.group {
+        app.update(|d| match groups::find(d, group)?.members.contains(&id) {
+            true => Ok(()),
+            false => Err(Failure::not_found()),
+        })?;
+    }
     let device = device.id.clone();
-    Ok(upgrade.max_message_size(256 * 1024).on_upgrade(move |socket| stream(app, id, device, socket)))
+    let size = 256 * 1024;
+    Ok(upgrade.max_message_size(size).on_upgrade(move |socket| stream(app, id, query.group, device, socket)))
 }
 
 /// Gambar dikirim sebagai pesan biner, sisanya JSON.
-async fn stream<E: Engine>(app: Arc<App<E>>, id: String, device: String, mut socket: WebSocket) {
-    let end = match app.note_login(&id, app.engine.view(&id).await) {
+async fn stream<E: Engine>(
+    app: Arc<App<E>>,
+    id: String,
+    group: Option<String>,
+    device: String,
+    mut socket: WebSocket,
+) {
+    let end = match app.note_login(&id, app.engine.view(&id, group.as_deref()).await) {
         Ok(mut page) => relay(&app, &device, &mut page, &mut socket).await,
         Err(failure) => failure.1,
     };
@@ -983,8 +1004,9 @@ async fn edit_group<E: Engine>(
 async fn read_group<E: Engine>(State(app): Shared<E>, Path(id): Path<String>) -> Outcome {
     let group = app.update(|d| groups::find(d, &id).cloned())?;
     let running = app.running.lock().unwrap().get(&id).is_some_and(|task| !task.is_finished());
+    let approvals = app.engine.approvals(&id);
     app.groups_seen.lock().unwrap().insert(id, now_ms());
-    Ok(Json(json!({ "group": group, "running": running })))
+    Ok(Json(json!({ "group": group, "running": running, "approvals": approvals })))
 }
 
 async fn remove_group<E: Engine>(State(app): Shared<E>, Path(id): Path<String>) -> Outcome {

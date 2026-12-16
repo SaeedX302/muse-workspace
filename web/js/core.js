@@ -35,6 +35,8 @@ const ERRORS = {
   folder_tidak_ada: 'Folder itu tidak ditemukan.',
   grup_masih_menjawab: 'Grup masih menjawab pesan sebelumnya.',
   dipakai_grup: 'Akun ini sedang menjawab untuk grup. Tunggu sampai selesai.',
+  obrolan_grup_tertutup: 'Obrolan grup di akun ini sudah ditutup. Kirim pesan baru ke grup untuk memulainya lagi.',
+  obrolan_berpindah: 'Halaman Muse berpindah ke obrolan lain sebelum jawabannya selesai. Kirim lagi.',
   kurang_jawaban: 'Tidak disimpulkan karena jawaban yang masuk kurang dari dua.',
   dihentikan: 'Dihentikan.',
   terputus: 'Terputus karena muse-workspace dimatikan.',
@@ -93,18 +95,20 @@ const guard = (action) => async (...args) => {
 
 function screen(name) { document.body.dataset.screen = name; }
 function go(tab) {
+  if (tab !== 'grup') closePanel();
   document.body.dataset.tab = tab;
   const activeTab = wide.matches && tab === 'akun' ? 'chat' : tab;
   for (const b of document.querySelectorAll('nav button')) {
     if (b.dataset.tab === activeTab) b.setAttribute('aria-current', 'page');
     else b.removeAttribute('aria-current');
   }
-  if (chatVisible()) pollSoon(); else closeLive();
+  resumeLive();
   pollGroup();
 }
 const wide = matchMedia('(min-width: 860px)');
 const chatVisible = () => document.visibilityState === 'visible' && document.body.dataset.screen === 'siap' &&
   (document.body.dataset.tab === 'chat' || (wide.matches && document.body.dataset.tab === 'akun'));
+const groupVisible = () => document.visibilityState === 'visible' && document.body.dataset.screen === 'siap' && document.body.dataset.tab === 'grup';
 
 // --- Dialog ---
 

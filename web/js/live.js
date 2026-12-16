@@ -2,6 +2,8 @@
 
 let mode = localStorage.getItem('tampilan') === 'teks' ? 'teks' : 'asli';
 let live = null;
+/** Anggota grup yang halaman aslinya sedang terbuka di samping obrolan grup. */
+let panel = null;
 
 function setMode(next) {
   mode = next;
@@ -33,10 +35,43 @@ function tellSize() {
   tell({ t: 'size', w, h, dpr: devicePixelRatio });
 }
 
+/** Panel grup memakai kanvas dan pemberitahuan yang sama, karena hanya satu halaman yang disiarkan. */
+function openPanel(id) {
+  closeLive();
+  panel = id;
+  $('live-name').textContent = alias(id);
+  $('group-live').append($('notice'), $('live'));
+  $('group-live').hidden = false;
+  setNotice(null);
+  openLive();
+  $('close-live').focus({ preventScroll: true });
+}
+function closePanel() {
+  if (!panel) return;
+  const id = panel;
+  closeLive();
+  panel = null;
+  $('group-live').hidden = true;
+  $('prompts').before($('notice'));
+  $('composer').before($('live'));
+  setNotice(null);
+  [...document.querySelectorAll('.who')].findLast((b) => b.dataset.id === id)?.focus({ preventScroll: true });
+}
+$('close-live').onclick = closePanel;
+function resumeLive() {
+  if (chatVisible()) return pollSoon();
+  closeLive();
+  if (panel) openLive();
+}
+
 function openLive() {
-  if (!current || !chatVisible()) return;
-  const id = current;
-  const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/accounts/${id}/view`);
+  closeLive();
+  const id = panel ?? current;
+  const inGroup = panel && groupId;
+  if (!id || !(panel ? groupVisible() : chatVisible())) return;
+  const wanted = () => (inGroup ? panel === id && groupId === inGroup : !panel && current === id && mode === 'asli');
+  const query = inGroup ? `?group=${encodeURIComponent(inGroup)}` : '';
+  const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/accounts/${id}/view${query}`);
   ws.binaryType = 'blob';
   const me = { ws, id, frame: 0, w: 0, h: 0 };
   live = me;
@@ -61,10 +96,10 @@ function openLive() {
     live = null;
     $('live-status').textContent = 'Sambungan terputus. Menyambung lagi…';
     setTimeout(async () => {
-      if (live || current !== id || mode !== 'asli') return;
+      if (live || !wanted()) return;
       // Permintaan biasa memunculkan layar pairing bila akses perangkat ini sudah dicabut.
       try { await api('GET', '/state'); } catch (e) { if (e.code === 'belum_terhubung') return; }
-      if (!live && current === id && mode === 'asli') openLive();
+      if (!live && wanted()) openLive();
     }, 3000);
   };
 }
@@ -84,10 +119,13 @@ function liveNote(me, note) {
   me.ws.close();
   if (note.end === 'belum_terhubung') return screen('kode');
   $('live-status').textContent = 'Muse belum bisa ditampilkan.';
+  if (note.end === 'obrolan_grup_tertutup') {
+    return setNotice(message({ code: note.end }), 'Buka akun', async () => { select(me.id, false); go('chat'); });
+  }
   const needsLogin = note.end === 'perlu_login';
   setNotice(needsLogin ? 'Login harus diselesaikan di laptop.' : message({ code: note.end }),
     needsLogin ? 'Buka di laptop' : 'Tampilkan di sini',
-    needsLogin ? () => resumeAfterLogin(me.id) : async () => { setNotice(null); pollSoon(); });
+    needsLogin ? () => resumeAfterLogin(me.id) : async () => { setNotice(null); if (panel) openLive(); else pollSoon(); });
 }
 
 /** Login bisa juga berarti izin Google di jendela Muse, jadi sesi yang masih berlaku pun ditunggu. */

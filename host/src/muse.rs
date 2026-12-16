@@ -69,6 +69,10 @@ struct Slot {
     /// misalnya karena Muse memulihkan obrolan terakhir saat jendela baru dibuka.
     group: Option<String>,
     asking: bool,
+    /// Pertanyaan terakhir `group`, untuk memastikan obrolannya masih yang terbuka.
+    anchor: Option<Message>,
+    /// Muse menunggu persetujuan selagi menjawab grup.
+    approval: bool,
     /// Dipegang selama berpindah obrolan, agar dua perpindahan tidak bertabrakan.
     moving: Arc<tokio::sync::Mutex<()>>,
     watch: Watch,
@@ -197,6 +201,35 @@ impl MuseEngine {
             lease.settles_at_ms = now_ms() + SETTLE_MS;
         }
         Ok(lease)
+    }
+
+    /// Seperti `lease`, tetapi hanya bila obrolan sampingan `group` masih terbuka.
+    async fn in_group(&self, id: &str, group: &str) -> Result<Lease, EngineError> {
+        // Jendela baru tidak pernah berisi obrolan grup, jadi tidak perlu dibuka.
+        if !self.slots.lock().contains_key(id) {
+            return Err(EngineError::GroupClosed);
+        }
+        let lease = self.lease(id).await?;
+        let moving = lease.window.moving.clone();
+        let _moving = moving.lock().await;
+        let (asking, open, anchor) = lease
+            .window
+            .with(|s| (s.asking, s.group.as_deref() == Some(group), s.anchor.clone()))
+            .ok_or(EngineError::Timeout)?;
+        match (asking, open) {
+            (true, true) => Ok(lease),
+            (true, false) => Err(EngineError::InGroup),
+            (false, false) => Err(EngineError::GroupClosed),
+            (false, true) => {
+                ready(&lease).await?;
+                let chat = read_now(&lease.win).await?;
+                if anchor.is_some_and(|a| same_chat(&chat, &a)) {
+                    Ok(lease)
+                } else {
+                    Err(EngineError::GroupClosed)
+                }
+            }
+        }
     }
 
     async fn go_home(&self, lease: &Lease, start_first: bool) -> Result<(), EngineError> {
@@ -492,6 +525,13 @@ async fn read_now(win: &WebviewWindow) -> Result<Chat, EngineError> {
     }
 }
 
+/// Muse bisa mengganti ID pesan setelah pesannya sampai di server, jadi teksnya ikut diperiksa.
+fn same_chat(chat: &Chat, anchor: &Message) -> bool {
+    chat.messages
+        .iter()
+        .any(|m| (!m.id.is_empty() && m.id == anchor.id) || (m.role == anchor.role && m.text == anchor.text))
+}
+
 /// Memastikan obrolan baru sudah terbuka, agar pesan grup tidak masuk ke obrolan utama.
 async fn empty_chat(win: &WebviewWindow) -> Result<(), EngineError> {
     for _ in 0..20 {
@@ -545,10 +585,13 @@ fn to_chat(value: &Value) -> Chat {
 impl Engine for MuseEngine {
     type View = LiveView<(Lease, OwnedSemaphorePermit, Mark)>;
 
-    async fn view(&self, id: &str) -> Result<Self::View, EngineError> {
+    async fn view(&self, id: &str, group: Option<&str>) -> Result<Self::View, EngineError> {
         let wait = time::timeout(Duration::from_secs(5), self.views.clone().acquire_owned());
         let turn = wait.await.ok().and_then(Result::ok).ok_or(EngineError::Busy)?;
-        let lease = self.personal(id, true).await?;
+        let lease = match group {
+            Some(group) => self.in_group(id, group).await?,
+            None => self.personal(id, true).await?,
+        };
         ready(&lease).await?;
         let (screen, viewer) = lease
             .window
@@ -563,6 +606,12 @@ impl Engine for MuseEngine {
         let active = move || window.with(|s| s.viewer == viewer).unwrap_or(false);
         let mark = lease.window.mark(|s| s.viewers = s.viewers.saturating_sub(1));
         LiveView::start(lease.win.clone(), &screen, on_muse, Box::new(active), (lease, turn, mark))
+    }
+
+    fn approvals(&self, group: &str) -> Vec<String> {
+        let slots = self.slots.lock();
+        let waiting = slots.iter().filter(|(_, s)| s.approval && s.group.as_deref() == Some(group));
+        waiting.map(|(id, _)| id.clone()).collect()
     }
 
     async fn quota(&self, id: &str) -> Result<Quota, EngineError> {
@@ -672,24 +721,28 @@ impl Engine for MuseEngine {
         let moving = lease.window.moving.clone();
         let moved = moving.lock().await;
         ready(&lease).await?;
-        let known = lease
+        let anchor = lease
             .window
             .with(|slot| {
                 slot.asking = true;
-                let known = slot.group.as_deref() == Some(group);
-                // Dicatat setelah obrolannya benar-benar terbuka.
-                slot.group = slot.group.take().filter(|_| known);
-                known
+                slot.anchor.clone().filter(|_| slot.group.as_deref() == Some(group))
             })
             .ok_or(EngineError::Timeout)?;
         let _mark = lease.window.mark(|s| {
             s.asking = false;
-            // Penonton bisa saja berpindah obrolan, jadi obrolan grup tidak lagi pasti terbuka.
-            if s.viewers > 0 {
-                s.group = Some(String::new());
-            }
+            s.approval = false;
         });
+        // Penonton bisa saja sudah berpindah obrolan, jadi catatannya dicocokkan dengan halaman.
+        let known = match anchor {
+            Some(anchor) => same_chat(&read_now(&lease.win).await?, &anchor),
+            None => false,
+        };
         if !known {
+            // Belum diketahui sampai obrolan barunya benar-benar terbuka.
+            lease.window.with(|s| {
+                s.group = Some(String::new());
+                s.anchor = None;
+            });
             switch_chat(&lease.win, "new").await?;
             empty_chat(&lease.win).await?;
             lease.window.with(|s| s.group = Some(group.into())).ok_or(EngineError::Timeout)?;
@@ -697,13 +750,34 @@ impl Engine for MuseEngine {
         let before: Vec<_> = read_now(&lease.win).await?.messages.into_iter().map(|m| m.id).collect();
         submit(&lease.win, if known { text } else { fresh }).await?;
 
-        drop(moved);
-
+        let mut moved = Some(moved);
+        let mut asked: Option<Message> = None;
+        let (mut reads, mut away) = (0, 0);
         let (mut answer, mut steady) = (String::new(), 0);
         let mut active = time::Instant::now();
         while time::Instant::now() < end {
             time::sleep(Duration::from_millis(1500)).await;
             let Ok(chat) = read_now(&lease.win).await else { continue };
+            reads += 1;
+            if asked.is_none() {
+                asked = chat.messages.iter().find(|m| m.role == "user" && !before.contains(&m.id)).cloned();
+                lease.window.with(|s| s.anchor = asked.clone().or(s.anchor.take()));
+            }
+            // Penonton baru boleh masuk setelah pertanyaannya dikenali.
+            if asked.is_some() || reads == 10 {
+                moved.take();
+            }
+            // Isi obrolan lain tidak boleh terbaca sebagai jawaban grup.
+            if asked.as_ref().is_some_and(|a| !same_chat(&chat, a)) {
+                away += 1;
+                active = time::Instant::now();
+                if away >= 10 && lease.window.with(|s| s.viewers) == Some(0) {
+                    return Err(EngineError::Moved);
+                }
+                continue;
+            }
+            away = 0;
+            lease.window.with(|s| s.approval = chat.pending_approval);
             let new: Vec<_> = chat
                 .messages
                 .iter()
@@ -905,6 +979,22 @@ mod tests {
         assert!(slots.0.is_poisoned());
         assert!(slots.lock().is_empty());
         assert!(!slots.0.is_poisoned());
+    }
+
+    #[test]
+    fn group_chat_is_recognized_by_its_question() {
+        let message = |id: &str, role: &str, text: &str| Message {
+            id: id.into(),
+            role: role.into(),
+            text: text.into(),
+        };
+        let chat = |messages| Chat { messages, ..Default::default() };
+        let asked = message("sementara", "user", "Setuju?");
+        assert!(same_chat(&chat(vec![message("server", "user", "Setuju?")]), &asked));
+        assert!(same_chat(&chat(vec![message("sementara", "user", "Setuju? (diubah)")]), &asked));
+        assert!(!same_chat(&chat(vec![message("lain", "assistant", "Setuju?")]), &asked));
+        let blank = message("", "user", "Setuju?");
+        assert!(!same_chat(&chat(vec![message("", "user", "Pribadi")]), &blank));
     }
 
     #[test]
