@@ -210,6 +210,7 @@ function editAccount(a) {
     body: [...alias.nodes, ...tags.nodes, h('div', { className: 'row' },
       h('button', { type: 'button', textContent: 'Perbarui kuota', onclick: close(() => refresh(a.id)) }),
       h('button', { type: 'button', textContent: a.logged_in ? 'Buka di laptop' : 'Login di laptop', onclick: close(() => login(a.id)) }),
+      h('button', { type: 'button', textContent: 'Redeem kode', onclick: close(() => redeem(a)) }),
       h('button', { type: 'button', textContent: 'Ekspor obrolan', onclick: close(() => exportAccount(a)) }),
       state.network.enabled ? h('button', { type: 'button', textContent: a.direct ? 'Pakai VPN' : 'Tanpa VPN', onclick: close(() => setDirect(a, !a.direct)) }) : '',
       h('button', { type: 'button', textContent: a.pinned ? 'Lepas pin' : 'Pin di atas', onclick: close(async () => put(await api('PATCH', `/accounts/${a.id}`, { pinned: !a.pinned }))) }),
@@ -217,6 +218,23 @@ function editAccount(a) {
     submit: async () => put(await api('PATCH', `/accounts/${a.id}`, {
       alias: alias.input.value, tags: [...new Set(tags.input.value.split(',').map((t) => t.trim()).filter(Boolean))],
     })),
+  });
+}
+
+/** Hanya menyalin kode dan membuka halaman asli. Menerima kodenya tetap diklik sendiri. */
+function redeem(a) {
+  const code = field('Kode redeem', { required: true, maxLength: 200, autocomplete: 'off' });
+  ask({
+    title: `Redeem di ${a.alias}`, ok: 'Buka Muse',
+    body: [h('p', { textContent: 'Kode disalin, lalu halaman Muse akun ini dibuka. Tempel kodenya di menu redeem Muse dan terima sendiri.' }), ...code.nodes],
+    submit: async () => {
+      const text = code.input.value.trim();
+      const copied = await navigator.clipboard?.writeText(text).then(() => true, () => false);
+      select(a.id, false);
+      setMode('asli');
+      go('chat');
+      toast(copied ? 'Kode tersalin. Tempel di menu redeem Muse.' : `Salin kode ini: ${text}`);
+    },
   });
 }
 
