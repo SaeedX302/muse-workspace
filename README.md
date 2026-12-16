@@ -64,13 +64,13 @@ Build pertama bisa memakan beberapa menit. Untuk pemakaian berikutnya, cukup kli
 
 ### Lewat installer
 
-Jika ingin memasang tanpa kompilasi, masuk ke GitHub dan buka [daftar build Windows](https://github.com/ncholis/muse-workspace/actions/workflows/windows.yml).
+Jika ingin memasang tanpa kompilasi, buka [rilis terbaru](https://github.com/ncholis/muse-workspace/releases/latest).
 
-1. Pilih proses yang berhasil dan memiliki langkah **installer**. Buka bagian **Artifacts**.
-2. Unduh **installer-windows**, ekstrak ZIP, lalu jalankan berkas `.exe`.
+1. Unduh berkas `.exe` di bagian **Assets**, lalu jalankan.
+2. Installer belum ditandatangani, jadi Windows bisa menampilkan peringatan SmartScreen. Cocokkan dulu checksum SHA-256 di catatan rilis dengan hasil `Get-FileHash`.
 3. Buka **muse-workspace** dari menu Start.
 
-Installer dibuat secara manual atau saat tag versi diterbitkan. Artefak bisa kedaluwarsa dan belum tentu memuat perubahan terbaru. Jika unduhan tidak tersedia, gunakan cara dari kode sumber.
+Rilis belum tentu memuat perubahan terbaru di `main`. Untuk itu, gunakan cara dari kode sumber.
 
 > [!IMPORTANT]
 > Versi `mulai.cmd` menyimpan data di folder `.data` dalam proyek. Versi installer memakai `%LOCALAPPDATA%\io.github.ncholis.muse-workspace`. Jika berganti versi, [buat backup](#backup-dan-privasi) terlebih dahulu agar akun dapat dipulihkan.

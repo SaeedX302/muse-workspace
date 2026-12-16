@@ -2,7 +2,7 @@
 
 ## Versi yang didukung
 
-Belum ada rilis. Sampai rilis pertama, perbaikan keamanan hanya diterapkan pada branch `main`.
+Perbaikan keamanan diterapkan pada branch `main` dan rilis berikutnya. Hanya [rilis terbaru](https://github.com/ncholis/muse-workspace/releases/latest) yang didukung.
 
 ## Melaporkan celah
 
