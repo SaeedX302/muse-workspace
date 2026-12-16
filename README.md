@@ -97,14 +97,14 @@ Gunakan browser HP melalui jaringan pribadi Tailscale. Aplikasi Android khusus b
 > [!WARNING]
 > Gunakan **Tailscale Serve**. **Funnel** membuka akses ke internet publik. Perangkat yang terhubung bisa mengendalikan Muse dan menyetujui tindakan. Jika perangkat hilang, pilih **Cabut akses** di laptop.
 
-Pemilihan lampiran dan login layanan lain tetap dilakukan di laptop. Akses HP belum diuji menyeluruh pada perangkat fisik.
+Pemilihan lampiran dan login layanan lain tetap dilakukan di laptop. Akses HP lewat Tailscale sudah diuji pada perangkat sungguhan.
 
 ## Backup dan privasi
 
 - **Simpan sesi.** Di laptop, pilih **Pengaturan → Buat backup**. Gunakan kata sandi minimal 12 karakter. Simpan kata sandi dan berkas `.mwb` secara terpisah.
 - **Pindah laptop.** Pilih **Pengaturan → Pulihkan**. Backup mencakup akun, sesi, skills, dan prompt. Grup, konfigurasi AI lain, serta pengaturan VPN perlu disiapkan kembali.
 - **Lindungi data.** Jangan bagikan folder `.data`, kode penghubung, atau berkas konfigurasi VPN. Saat memakai AI lain di grup, teks yang dikirim ke anggota tersebut diproses oleh layanan yang dipilih.
-- **Atur jaringan.** Di **Pengaturan → Atur VPN**, pilih akun yang memakai WireGuard atau proxy. Jika jalur gagal atau negara tujuan tidak sesuai, aplikasi menutup jendela Muse yang memakai jalur itu. Koneksi WebView2 ke Microsoft dan layanan AI lain di grup tetap di luar VPN ini.
+- **Atur jaringan.** Di **Pengaturan → Atur VPN**, pilih akun yang memakai WireGuard atau proxy. Jika jalur gagal atau negara tujuan tidak sesuai, aplikasi menutup jendela Muse yang memakai jalur itu. Koneksi WebView2 ke Microsoft dan layanan AI lain di grup tetap di luar VPN ini. VPN sudah diuji dengan berbagai penyedia WireGuard, dan pembuatan video di Muse berhasil melaluinya. Ketersediaan fitur tetap ditentukan Muse dan bisa berbeda tiap akun; periksa ketentuan layanannya.
 
 ## Memperbarui aplikasi
 
