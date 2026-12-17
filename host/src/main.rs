@@ -1,5 +1,5 @@
 //! Program tray yang memegang sesi Muse dan melayani web serta Android.
-#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+#![windows_subsystem = "windows"]
 
 mod agents;
 mod api;

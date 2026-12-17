@@ -60,7 +60,7 @@ cargo build --locked
 .\mulai.cmd
 ```
 
-Build pertama bisa memakan beberapa menit. Untuk pemakaian berikutnya, cukup klik dua kali **`mulai.cmd`**. Biarkan jendela terminalnya terbuka.
+Build pertama bisa memakan beberapa menit. Untuk pemakaian berikutnya, cukup klik dua kali **`mulai.cmd`**. Program berjalan di tray tanpa jendela terminal.
 
 ### Lewat installer
 
