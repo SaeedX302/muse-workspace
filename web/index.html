@@ -46,7 +46,7 @@
         <button data-tab="akun" data-icon="accounts">Akun</button>
         <button data-tab="chat" data-icon="chat">Chat</button>
         <button data-tab="grup" data-icon="group">Grup</button>
-        <button data-tab="skills" data-icon="skills">Skills</button>
+        <button data-tab="skills" data-icon="skills">Skills<span id="skills-new" hidden><span class="sr">, ada produk baru</span></span></button>
         <button data-tab="tugas" id="open-tasks" data-icon="tasks">Tugas<span id="task-count" hidden></span></button>
         <button data-tab="pengaturan" data-icon="settings" aria-label="Pengaturan" title="Pengaturan"><span>Pengaturan</span></button>
       </nav>
@@ -61,6 +61,11 @@
         <button class="primary" id="add-account" data-icon="plus" aria-label="Tambah akun">Tambah</button>
         <button id="refresh-all" class="bare" data-icon="refresh" title="Perbarui semua" aria-label="Perbarui semua"></button>
       </header>
+      <div id="update" role="status" hidden>
+        <p><b id="update-text"></b> <span id="update-now"></span></p>
+        <a class="button" href="https://github.com/ncholis/muse-workspace/releases/latest" target="_blank" rel="noopener noreferrer">Unduh update</a>
+        <button class="bare" id="update-close" data-icon="close" aria-label="Tutup saran update" title="Tutup"></button>
+      </div>
       <div class="search" data-icon="search">
         <input id="account-search" type="search" placeholder="Cari akun atau tag" aria-label="Cari akun atau tag" autocomplete="off">
       </div>
@@ -196,6 +201,11 @@
         <h3>Notifikasi</h3>
         <label class="check"><input type="checkbox" id="notify"> Beri tahu di laptop saat Muse membalas atau menunggu persetujuan</label>
         <p>Paling banyak tiga akun dipantau sekaligus. Akun yang disematkan didahulukan.</p>
+      </section>
+      <section class="setting">
+        <h3>Versi aplikasi</h3>
+        <p id="version"></p>
+        <a class="button" id="version-link" href="https://github.com/ncholis/muse-workspace/releases/latest" target="_blank" rel="noopener noreferrer" hidden>Unduh update</a>
       </section>
       <section class="setting">
         <h3>Perangkat terhubung</h3>

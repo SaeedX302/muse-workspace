@@ -30,3 +30,11 @@
   .flame { right: 14px; height: 124px; }
 }
 @media (prefers-reduced-motion: reduce) { .flame path { animation: none !important; } }
+
+#skills-new { position: absolute; right: 12px; top: 2px; width: 16px; height: 20px; }
+#skills-new .flame { right: 0; bottom: 0; height: 100%; }
+#update { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; position: relative; padding: 12px 14px; border-radius: 10px; background: var(--tint); }
+#update p { flex: 1 1 100%; padding-right: 26px; font-size: .92rem; color: var(--soft); }
+#update b { display: block; color: var(--ink); }
+#update .bare { position: absolute; top: 4px; right: 4px; width: 34px; min-height: 34px; }
+@media (max-width: 859px) { #skills-new { right: calc(50% - 25px); } }

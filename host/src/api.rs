@@ -41,7 +41,7 @@ use std::{
 pub const PORT: u16 = 7878;
 const LOCAL_HOSTS: [&str; 2] = ["localhost:7878", "127.0.0.1:7878"];
 const COOKIE: &str = "mw";
-const CSP: &str = "default-src 'self'; connect-src 'self' https://raw.githubusercontent.com/ncholis/muse-workspace/main/produk.json; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+const CSP: &str = "default-src 'self'; connect-src 'self' https://raw.githubusercontent.com/ncholis/muse-workspace/main/produk.json https://api.github.com/repos/ncholis/muse-workspace/releases/latest; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 
 type Shared<E> = State<Arc<App<E>>>;
 pub type Outcome<T = Json<Value>> = Result<T, Failure>;
@@ -465,7 +465,7 @@ async fn state<E: Engine>(
         "account_networks": data.account_networks.iter()
             .map(|(id, n)| (id.clone(), json!({ "kind": n.kind, "country": n.country })))
             .collect::<serde_json::Map<_, _>>(),
-        "mute": data.mute, "local": local.0.0,
+        "mute": data.mute, "local": local.0.0, "version": env!("CARGO_PKG_VERSION"),
     }))
 }
 

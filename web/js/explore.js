@@ -1,7 +1,10 @@
 // --- Jelajahi ---
 
 const PRODUCTS = 'https://raw.githubusercontent.com/ncholis/muse-workspace/main/produk.json';
-let productsLoaded = false;
+/** Produk dan versi baru diperiksa lagi setelah selang ini. */
+const RECHECK_MS = 6 * 60 * 60 * 1000;
+let productsAt = 0;
+let products = [];
 
 const NEW_MS = 14 * 24 * 60 * 60 * 1000;
 
@@ -40,18 +43,28 @@ function productCard(p) {
 
 /** Daftarnya dari internet, jadi hanya tautan Lynk yang boleh menjadi tombol. */
 function renderProducts(list) {
-  const items = list.filter((p) => p?.name && /^https:\/\/lynk\.id\//.test(p.url)).sort((a, b) => isNew(b) - isNew(a));
-  $('products').replaceChildren(...(items.length ? items.map(productCard) : [h('li', { className: 'blank', textContent: 'Belum ada produk.' })]));
+  products = list.filter((p) => p?.name && /^https:\/\/lynk\.id\//.test(p.url)).sort((a, b) => isNew(b) - isNew(a));
+  $('products').replaceChildren(...(products.length ? products.map(productCard) : [h('li', { className: 'blank', textContent: 'Belum ada produk.' })]));
 }
+/** Api di menu Skills menyala sampai produk barunya dilihat di perangkat ini. */
+function markProducts() {
+  const fresh = products.filter(isNew).map((p) => p.url);
+  if (document.body.dataset.tab === 'skills' && fresh.length) localStorage.setItem('produk-dilihat', JSON.stringify(fresh));
+  const seen = JSON.parse(localStorage.getItem('produk-dilihat') ?? '[]');
+  $('skills-new').hidden = fresh.every((url) => seen.includes(url));
+}
+$('skills-new').prepend(flame());
+
 async function loadProducts() {
-  if (productsLoaded) return;
-  productsLoaded = true;
+  if (Date.now() - productsAt < RECHECK_MS) return;
+  productsAt = Date.now();
   try {
     const res = await fetch(PRODUCTS);
     if (!res.ok) throw new Error(res.status);
     renderProducts(await res.json());
+    markProducts();
   } catch (_) {
-    productsLoaded = false;
-    $('products').replaceChildren(h('li', { className: 'blank', textContent: 'Daftar produk belum bisa dimuat. Buka lagi tab ini untuk mencoba ulang.' }));
+    productsAt = 0;
+    if (!products.length) $('products').replaceChildren(h('li', { className: 'blank', textContent: 'Daftar produk belum bisa dimuat. Buka lagi tab ini untuk mencoba ulang.' }));
   }
 }

@@ -98,7 +98,7 @@ function screen(name) { document.body.dataset.screen = name; }
 function go(tab) {
   if (tab !== 'grup') closePanel();
   document.body.dataset.tab = tab;
-  if (tab === 'skills') loadProducts();
+  if (tab === 'skills') { markProducts(); loadProducts(); }
   const activeTab = wide.matches && tab === 'akun' ? 'chat' : tab;
   for (const b of document.querySelectorAll('nav button')) {
     if (b.dataset.tab === activeTab) b.setAttribute('aria-current', 'page');
