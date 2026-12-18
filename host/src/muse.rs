@@ -40,8 +40,16 @@ const ASK_LIMIT: Duration = Duration::from_secs(8 * 60);
 const NO_REACTION: Duration = Duration::from_secs(45);
 
 /// Muse dan penyedia login yang dipakainya.
-const ALLOWED: [&str; 6] =
-    ["muse.ai", "meta.com", "facebook.com", "instagram.com", "accounts.google.com", "appleid.apple.com"];
+const ALLOWED: [&str; 7] = [
+    "muse.ai",
+    // Perantara login resmi Muse, sesuai aturan form-action di halamannya.
+    "agent.meta.ai",
+    "meta.com",
+    "facebook.com",
+    "instagram.com",
+    "accounts.google.com",
+    "appleid.apple.com",
+];
 
 fn allowed(url: &Url) -> bool {
     let Some(host) = url.host_str() else { return url.as_str() == "about:blank" };
@@ -362,6 +370,8 @@ impl MuseEngine {
             .on_navigation(move |url| {
                 let ok = allowed(url);
                 if !ok {
+                    // Hanya host, karena alamat lengkapnya bisa memuat token login.
+                    eprintln!("perpindahan halaman ditolak: {}", url.host_str().unwrap_or("tanpa host"));
                     let _ = links.send(Event::Link(url.to_string()));
                 }
                 ok
@@ -816,6 +826,19 @@ impl Engine for MuseEngine {
         self.tunnel.set(plan).await;
     }
 
+    async fn set_direct(&self, direct: Vec<String>) {
+        let _opening = self.opening.lock().await;
+        let next: HashSet<_> = direct.into_iter().collect();
+        let ids: Vec<_> = self.slots.lock().keys().cloned().collect();
+        let on = self.network.lock().unwrap().on;
+        for id in ids {
+            if on && self.uses_vpn(&id) == next.contains(&id) {
+                let _ = self.close(&id).await;
+            }
+        }
+        self.network.lock().unwrap().direct = next;
+    }
+
     async fn test_network(&self) -> Result<Exit, EngineError> {
         self.tunnel.test().await.map_err(EngineError::Network)
     }
@@ -999,7 +1022,13 @@ mod tests {
 
     #[test]
     fn only_muse_and_login_hosts_are_allowed() {
-        for url in ["https://muse.ai/", "https://www.facebook.com/login", "about:blank"] {
+        for url in [
+            "https://muse.ai/",
+            "https://www.facebook.com/login",
+            "https://auth.meta.com/hatch/session/bootstrap/",
+            "https://agent.meta.ai/oidc/start",
+            "about:blank",
+        ] {
             assert!(allowed(&url.parse().unwrap()), "{url}");
         }
         for url in [
@@ -1007,6 +1036,7 @@ mod tests {
             "https://evilmuse.ai/",
             "https://muse.ai.evil.example/",
             "https://example.com/?muse.ai",
+            "https://www.meta.ai/",
             "file:///C:/Windows",
         ] {
             assert!(!allowed(&url.parse().unwrap()), "{url}");

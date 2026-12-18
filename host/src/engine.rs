@@ -61,6 +61,8 @@ pub trait Engine: Send + Sync + 'static {
     fn send(&self, id: &str, text: &str) -> impl Future<Output = Reply<()>> + Send;
     /// Memakai jalur baru. Jendela yang terpengaruh ditutup dulu. `direct` berisi akun yang dikecualikan.
     fn set_network(&self, plan: Option<Plan>, direct: Vec<String>) -> impl Future<Output = ()> + Send;
+    /// Mengganti akun yang dikecualikan. Hanya jendela akun yang berpindah jalur yang ditutup.
+    fn set_direct(&self, direct: Vec<String>) -> impl Future<Output = ()> + Send;
     fn test_network(&self) -> impl Future<Output = Reply<Exit>> + Send;
     fn install_vpn(&self) -> impl Future<Output = Reply<()>> + Send;
     fn vpn_installed(&self) -> bool;

@@ -122,6 +122,9 @@ impl Engine for Fake {
         });
         *self.network.lock().unwrap() = (plan, direct);
     }
+    async fn set_direct(&self, direct: Vec<String>) {
+        self.network.lock().unwrap().1 = direct;
+    }
     async fn test_network(&self) -> Result<net::Exit, EngineError> {
         Err(EngineError::Network("negara_lain"))
     }
@@ -947,7 +950,15 @@ async fn vpn_settings_are_sealed_and_applied() {
 
     let path = format!("/api/accounts/{id}");
     c.call("PATCH", &path, Some(json!({ "direct": true }))).await;
-    assert_eq!(c.app.engine.network.lock().unwrap().1, [id]);
+    assert_eq!(c.app.engine.network.lock().unwrap().1, std::slice::from_ref(&id));
+
+    // Akun baru bisa langsung dibuka tanpa VPN, lalu pindah ke VPN tanpa dihapus.
+    let new = c.post("/api/accounts", json!({ "alias": "Baru", "direct": true })).await.json();
+    let new = new["id"].as_str().unwrap().to_string();
+    assert_eq!(c.app.engine.network.lock().unwrap().1, [id.clone(), new.clone()]);
+    c.call("PATCH", &format!("/api/accounts/{new}"), Some(json!({ "direct": false }))).await;
+    let (plan, direct) = c.app.engine.network.lock().unwrap().clone();
+    assert!(plan.is_some() && direct == [id]);
 
     // Berganti jenis tidak memakai isian lama.
     assert_eq!(put(on("proxy", "")).await.json()["error"], "vpn_belum_diatur");

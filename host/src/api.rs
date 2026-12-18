@@ -216,6 +216,14 @@ impl<E: Engine> App<E> {
         self.engine.set_network(plan, direct).await;
     }
 
+    async fn apply_direct(&self) {
+        let direct = {
+            let d = self.data.lock().unwrap();
+            d.accounts.iter().filter(|a| a.direct).map(|a| a.id.clone()).collect()
+        };
+        self.engine.set_direct(direct).await;
+    }
+
     pub fn agent(&self, id: &str) -> Option<Agent> {
         self.data.lock().unwrap().agents.iter().find(|a| a.id == id).cloned()
     }
@@ -449,17 +457,24 @@ async fn pairing<E: Engine>(State(app): Shared<E>) -> Outcome {
 #[derive(Deserialize)]
 struct NewAccount {
     alias: String,
+    /// Dibuka tanpa VPN, misalnya selama masih di daftar tunggu Muse.
+    #[serde(default)]
+    direct: bool,
 }
 
 async fn add_account<E: Engine>(
     State(app): Shared<E>,
     Json(body): Json<NewAccount>,
 ) -> Outcome<Json<Account>> {
-    let account = Account { id: new_id(), alias: required(&body.alias, 60)?, ..Default::default() };
+    let alias = required(&body.alias, 60)?;
+    let account = Account { id: new_id(), alias, direct: body.direct, ..Default::default() };
     app.update(|d| {
         d.accounts.push(account.clone());
         Ok(())
     })?;
+    if body.direct {
+        app.apply_direct().await;
+    }
     Ok(Json(account))
 }
 
@@ -487,7 +502,7 @@ async fn edit_account<E: Engine>(
         Ok(Json(a.clone()))
     })?;
     if body.direct.is_some() {
-        app.apply_network().await;
+        app.apply_direct().await;
     }
     Ok(account)
 }

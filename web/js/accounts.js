@@ -186,11 +186,14 @@ async function login(id) {
 
 $('add-account').onclick = () => {
   const alias = field('Nama akun', { required: true, maxLength: 60, placeholder: 'Misalnya Kerja' });
+  const direct = h('input', { type: 'checkbox', checked: state.network.enabled });
   ask({
     title: 'Tambah akun', ok: 'Tambah dan login',
-    body: [...alias.nodes, h('p', { className: 'meta', textContent: 'Login dilakukan di jendela Muse di laptop. Kata sandi Muse tidak pernah diketik di sini.' })],
+    body: [...alias.nodes, h('p', { className: 'meta', textContent: 'Login dilakukan di jendela Muse di laptop. Kata sandi Muse tidak pernah diketik di sini.' }),
+      ...(state.network.enabled ? [h('label', { className: 'check' }, direct, ' Daftar tanpa VPN dulu'),
+        h('p', { className: 'meta', textContent: 'Muse akan melihat alamat internet laptop Anda yang sebenarnya. Setelah masuk waiting list, tekan ⋯ pada akun ini, lalu Pakai VPN.' })] : [])],
     submit: async () => {
-      const a = await api('POST', '/accounts', { alias: alias.input.value });
+      const a = await api('POST', '/accounts', { alias: alias.input.value, direct: direct.checked });
       state.accounts.push(a);
       $('account-search').value = '';
       tagFilter = null;
@@ -241,7 +244,10 @@ function redeem(a) {
 /** Melewatkan VPN berarti Muse melihat alamat internet biasa, jadi selalu dikonfirmasi. */
 function setDirect(a, direct) {
   const save = async () => { put(await api('PATCH', `/accounts/${a.id}`, { direct })); pollSoon(); };
-  if (!direct) return save();
+  if (!direct) {
+    // Akun yang belum pernah terbaca biasanya masih di waiting list, jadi Muse langsung dibuka ulang lewat VPN.
+    return save().then(() => (a.logged_in && a.quota ? null : login(a.id)));
+  }
   ask({
     title: `Buka ${a.alias} tanpa VPN?`, ok: 'Tanpa VPN', danger: true,
     body: [h('p', { textContent: 'Muse akan melihat alamat internet laptop Anda yang sebenarnya untuk akun ini.' })], submit: save,
