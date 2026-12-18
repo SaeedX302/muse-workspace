@@ -70,7 +70,7 @@ Jika ingin memasang tanpa kompilasi, buka [rilis terbaru](https://github.com/nch
 2. Installer belum ditandatangani, jadi Windows bisa menampilkan peringatan SmartScreen. Cocokkan dulu checksum SHA-256 di catatan rilis dengan hasil `Get-FileHash`.
 3. Buka **muse-workspace** dari menu Start.
 
-Rilis belum tentu memuat perubahan terbaru di `main`. Untuk itu, gunakan cara dari kode sumber.
+Perubahan tiap versi ada di [CHANGELOG.md](CHANGELOG.md). Rilis belum tentu memuat perubahan terbaru di `main`. Untuk itu, gunakan cara dari kode sumber.
 
 > [!IMPORTANT]
 > Versi `mulai.cmd` menyimpan data di folder `.data` dalam proyek. Versi installer memakai `%LOCALAPPDATA%\io.github.ncholis.muse-workspace`. Jika berganti versi, [buat backup](#backup-dan-privasi) terlebih dahulu agar akun dapat dipulihkan.
@@ -104,7 +104,7 @@ Pemilihan lampiran dan login layanan lain tetap dilakukan di laptop. Akses HP le
 - **Simpan sesi.** Di laptop, pilih **Pengaturan → Buat backup**. Gunakan kata sandi minimal 12 karakter. Simpan kata sandi dan berkas `.mwb` secara terpisah.
 - **Pindah laptop.** Pilih **Pengaturan → Pulihkan**. Backup mencakup akun, sesi, skills, dan prompt. Grup, konfigurasi AI lain, serta pengaturan VPN perlu disiapkan kembali.
 - **Lindungi data.** Jangan bagikan folder `.data`, kode penghubung, atau berkas konfigurasi VPN. Saat memakai AI lain di grup, teks yang dikirim ke anggota tersebut diproses oleh layanan yang dipilih.
-- **Atur jaringan.** Di **Pengaturan → Atur VPN**, pilih akun yang memakai WireGuard atau proxy. Jika jalur gagal atau negara tujuan tidak sesuai, aplikasi menutup jendela Muse yang memakai jalur itu. Koneksi WebView2 ke Microsoft dan layanan AI lain di grup tetap di luar VPN ini. VPN sudah diuji dengan berbagai penyedia WireGuard, dan pembuatan video di Muse berhasil melaluinya. Ketersediaan fitur tetap ditentukan Muse dan bisa berbeda tiap akun; periksa ketentuan layanannya.
+- **Atur jaringan.** VPN global diatur di **Pengaturan → Atur VPN** dengan file WireGuard atau proxy. Lewat **⋯ → Atur VPN** pada akun, satu akun bisa memakai VPN sendiri atau dibuka tanpa VPN. Jika jalur gagal atau negara tujuan tidak sesuai, aplikasi menutup jendela Muse yang memakai jalur itu. Koneksi WebView2 ke Microsoft dan layanan AI lain di grup tetap di luar VPN ini. VPN sudah diuji dengan berbagai penyedia WireGuard, dan pembuatan video di Muse berhasil melaluinya. Ketersediaan fitur tetap ditentukan Muse dan bisa berbeda tiap akun; periksa ketentuan layanannya.
 
 ## Memperbarui aplikasi
 

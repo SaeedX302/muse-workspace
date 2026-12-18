@@ -1,0 +1,45 @@
+# Catatan perubahan
+
+Semua perubahan penting Muse Workspace dicatat di sini. Susunannya mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/), dan nomor versinya mengikuti [Semantic Versioning](https://semver.org/lang/id/).
+
+## [0.2.0] - Belum dirilis
+
+### Ditambahkan
+
+- **VPN khusus per akun.** Tiap akun bisa ikut VPN global, memakai file WireGuard atau proxy sendiri, atau dibuka tanpa VPN. Pengaturannya ada di **⋯ → Atur VPN** dan hanya bisa dibuka dari laptop. VPN khusus tetap berlaku walaupun VPN global mati.
+- **Daftar tanpa VPN dulu.** Pilihan ini ada di dialog **Tambah akun** selama VPN global menyala.
+- **Tombol Pakai VPN di layar waiting list Muse.** Akun pindah ke VPN tanpa dihapus dan tanpa login ulang. Bila VPN belum siap, akun tetap di waiting list.
+- **Redeem kode per akun.** Kode disalin dan halaman Muse akun itu dibuka; penerimaannya tetap dilakukan sendiri.
+
+### Diubah
+
+- VPN yang lama sekarang disebut **VPN global**. Pengaturan yang sudah tersimpan tetap dipakai.
+- Mengganti jalur VPN cukup memuat ulang halaman di jendela yang sama, dan akun lain tidak terganggu. Jendela yang dibuka saat belum ada VPN sama sekali masih ditutup dulu.
+
+### Diperbaiki
+
+- Layar login yang macet setelah **Continue** dimuat ulang sekali secara otomatis bila sesinya sudah sah.
+- Jendela Muse tetap tersambung ke jalur yang benar setelah wireproxy dinyalakan ulang.
+- Tombol **Diskusikan** di grup tetap terlihat, redup sampai ada jawaban.
+- Program tidak lagi membuka jendela konsol.
+
+### Keamanan
+
+- Saat jalur berganti, semua sambungan lama diputus. Bila VPN mati, sambungan ditolak dan tidak kembali ke internet biasa.
+- Isi VPN khusus disegel dengan akun Windows dan tidak pernah dikirim ke web. Pengaturan yang rusak menutup jalur akun itu.
+- Perpindahan halaman yang ditolak dicatat nama host-nya saja, tanpa alamat lengkap yang bisa memuat token.
+
+## [0.1.0] - 2026-12-16
+
+Rilis pertama untuk Windows 10 dan 11.
+
+### Ditambahkan
+
+- Banyak akun Muse dengan sesi terpisah, pemantauan kuota, dan lanjut obrolan di akun lain.
+- Halaman Muse asli di web, ditambah mode teks untuk internet lambat.
+- Obrolan grup dengan sebutan `@` dan **Diskusikan** selama 1 sampai 3 putaran.
+- Skills, prompt cepat, tugas terjadwal, ekspor obrolan, notifikasi Windows, dan backup terenkripsi.
+- VPN khusus jendela Muse lewat WireGuard atau proxy.
+
+[0.2.0]: https://github.com/ncholis/muse-workspace/compare/v0.1.0...main
+[0.1.0]: https://github.com/ncholis/muse-workspace/releases/tag/v0.1.0
