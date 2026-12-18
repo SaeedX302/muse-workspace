@@ -23,5 +23,6 @@ pub const CSS: &[u8] = concat!(
     include_str!("../../web/css/accounts.css"),
     include_str!("../../web/css/chat.css"),
     include_str!("../../web/css/pages.css"),
+    include_str!("../../web/css/explore.css"),
 )
 .as_bytes();

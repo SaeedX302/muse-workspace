@@ -48,7 +48,9 @@ if (-not $PSBoundParameters.ContainsKey('Deskripsi')) { $Deskripsi = Read-Isian 
 if (-not $Jenis) { $Jenis = Read-Isian 'Jenis, misalnya Prompt atau Skill' $(if ($awal.Jenis) { $awal.Jenis } else { 'Prompt' }) }
 if (-not "$Nama".Trim()) { throw 'Nama produk wajib diisi.' }
 
-$kartu = [pscustomobject][ordered]@{ type = "$Jenis".Trim(); name = "$Nama".Trim(); description = "$Deskripsi".Trim(); url = $url }
+# Produk tampil sebagai baru selama 14 hari sejak tanggal ini. Memperbarui kartu tidak mengubahnya.
+$masuk = if ($lama.added) { $lama.added } else { Get-Date -Format 'yyyy-MM-dd' }
+$kartu = [pscustomobject][ordered]@{ type = "$Jenis".Trim(); name = "$Nama".Trim(); description = "$Deskripsi".Trim(); url = $url; added = $masuk }
 $hasil = if ($lama) { @($daftar | ForEach-Object { if ($_.url -eq $url) { $kartu } else { $_ } }) } else { @($daftar) + $kartu }
 [IO.File]::WriteAllText($Berkas, (ConvertTo-Json -InputObject @($hasil)) + "`n")
 

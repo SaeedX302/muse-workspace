@@ -6,7 +6,7 @@ Semua perubahan penting Muse Workspace dicatat di sini. Susunannya mengikuti [Ke
 
 ### Ditambahkan
 
-- **Jelajahi.** Tab **Skills** menampilkan prompt dan skill berbayar. Daftarnya diambil dari `produk.json` di GitHub saat tab itu dibuka, dan pembeliannya berlangsung di Lynk.
+- **Jelajahi.** Tab **Skills** menampilkan prompt dan skill berbayar. Daftarnya diambil dari `produk.json` di GitHub saat tab itu dibuka, dan pembeliannya berlangsung di Lynk. Produk baru ditandai api selama 14 hari.
 
 ## [0.2.0] - 2026-12-19
 
