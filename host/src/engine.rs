@@ -1,5 +1,5 @@
 use crate::{
-    net::{Exit, NetError, Plan},
+    net::{Exit, NetError, Routes},
     view::View,
 };
 use muse_core::{
@@ -59,13 +59,12 @@ pub trait Engine: Send + Sync + 'static {
     fn quota(&self, id: &str) -> impl Future<Output = Reply<Quota>> + Send;
     fn read(&self, id: &str) -> impl Future<Output = Reply<Chat>> + Send;
     fn send(&self, id: &str, text: &str) -> impl Future<Output = Reply<()>> + Send;
-    /// Memakai jalur baru. Jendela yang terpengaruh ditutup dulu. `direct` berisi akun yang dikecualikan.
-    fn set_network(&self, plan: Option<Plan>, direct: Vec<String>) -> impl Future<Output = ()> + Send;
-    /// Mengganti akun yang dikecualikan. Yang pindah ke VPN dimuat ulang bila bisa; selain itu jendelanya ditutup.
-    fn set_direct(&self, direct: Vec<String>) -> impl Future<Output = ()> + Send;
+    /// Memakai jalur baru. Hanya jendela yang jalurnya berubah yang dimuat ulang, atau ditutup bila tidak bisa.
+    fn set_network(&self, routes: Routes) -> impl Future<Output = ()> + Send;
     /// Akun tanpa VPN yang tombol Pakai VPN-nya baru ditekan di halaman waiting list.
     fn vpn_requests(&self) -> impl Future<Output = Vec<String>> + Send;
-    fn test_network(&self) -> impl Future<Output = Reply<Exit>> + Send;
+    /// Menguji VPN yang berlaku untuk satu akun, atau VPN global bila `None`.
+    fn test_network(&self, id: Option<&str>) -> impl Future<Output = Reply<Exit>> + Send;
     fn install_vpn(&self) -> impl Future<Output = Reply<()>> + Send;
     fn vpn_installed(&self) -> bool;
     /// Menambahkan teks ke kotak pesan Muse tanpa mengirimnya.

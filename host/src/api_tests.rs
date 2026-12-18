@@ -23,8 +23,10 @@ use tower::ServiceExt;
 const LOCAL: &str = "localhost:7878";
 const REMOTE: &str = "laptop.contoh.ts.net";
 
-/// (proxy atau endpoint, negara), dan akun yang dikecualikan.
-type AppliedNetwork = (Option<(String, String)>, Vec<String>);
+/// (proxy atau endpoint, negara)
+type AppliedPlan = (String, String);
+/// VPN global, akun yang dikecualikan, dan VPN khusus akun.
+type AppliedNetwork = (Option<AppliedPlan>, Vec<String>, Vec<(String, AppliedPlan)>);
 
 #[derive(Default)]
 struct Fake {
@@ -118,20 +120,18 @@ impl Engine for Fake {
         }
         Ok(format!("jawaban ke-{}", self.asked.lock().unwrap().len()))
     }
-    async fn set_network(&self, plan: Option<Plan>, direct: Vec<String>) {
-        let plan = plan.map(|p| match p.route {
+    async fn set_network(&self, routes: net::Routes) {
+        let show = |p: Plan| match p.route {
             Route::Proxy(url) => (url, p.country),
             Route::WireGuard(w) => (w.endpoint, p.country),
-        });
-        *self.network.lock().unwrap() = (plan, direct);
-    }
-    async fn set_direct(&self, direct: Vec<String>) {
-        self.network.lock().unwrap().1 = direct;
+        };
+        let own = routes.own.into_iter().map(|(id, p)| (id, show(p))).collect();
+        *self.network.lock().unwrap() = (routes.global.map(show), routes.direct, own);
     }
     async fn vpn_requests(&self) -> Vec<String> {
         std::mem::take(&mut self.vpn_asked.lock().unwrap())
     }
-    async fn test_network(&self) -> Result<net::Exit, EngineError> {
+    async fn test_network(&self, _: Option<&str>) -> Result<net::Exit, EngineError> {
         if self.vpn_ready.load(Ordering::SeqCst) {
             return Ok(net::Exit { ip: "203.0.113.5".into(), country: "US".into() });
         }
@@ -424,6 +424,8 @@ async fn pairing_and_backup_are_local_only() {
         "/api/network/test",
         "/api/network/install",
         "/api/skills/scan",
+        "/api/accounts/x/network",
+        "/api/accounts/x/network/test",
     ] {
         let body = json!({ "passphrase": "kata sandi panjang", "file": "" });
         let remote = c.request("POST", path, REMOTE, Some(body.clone()));
@@ -967,7 +969,7 @@ async fn vpn_settings_are_sealed_and_applied() {
     let new = new["id"].as_str().unwrap().to_string();
     assert_eq!(c.app.engine.network.lock().unwrap().1, [id.clone(), new.clone()]);
     c.call("PATCH", &format!("/api/accounts/{new}"), Some(json!({ "direct": false }))).await;
-    let (plan, direct) = c.app.engine.network.lock().unwrap().clone();
+    let (plan, direct, _) = c.app.engine.network.lock().unwrap().clone();
     assert!(plan.is_some() && direct == [id]);
 
     // Berganti jenis tidak memakai isian lama.
@@ -976,6 +978,44 @@ async fn vpn_settings_are_sealed_and_applied() {
     assert_eq!(put(off).await.status, 200);
     assert!(c.app.engine.network.lock().unwrap().0.is_none());
     assert_eq!(c.post("/api/network/test", json!({})).await.json()["error"], "negara_lain");
+}
+
+#[tokio::test]
+async fn account_vpn_is_sealed_local_only_and_overrides_global() {
+    let c = Client::new().await;
+    let (id, other) = (c.add("Kerja").await, c.add("Lain").await);
+    let path = format!("/api/accounts/{id}/network");
+    let put = |body: Value| c.call("PUT", &path, Some(body));
+    let proxy = |config: &str| json!({ "kind": "proxy", "country": "sg", "config": config });
+    assert_eq!(put(proxy("")).await.json()["error"], "vpn_belum_diatur");
+    assert_eq!(put(proxy("https://h:1")).await.json()["error"], "proxy_tidak_sah");
+    assert!(c.app.data.lock().unwrap().account_networks.is_empty());
+
+    c.call("PATCH", &format!("/api/accounts/{id}"), Some(json!({ "direct": true }))).await;
+    assert_eq!(put(proxy("socks5://203.0.113.7:1080")).await.status, 200);
+    let own = || c.app.engine.network.lock().unwrap().clone();
+    let expected = (id.clone(), ("socks5://203.0.113.7:1080".to_string(), "SG".to_string()));
+    assert_eq!(own(), (None, vec![], vec![expected]), "berlaku walaupun VPN global mati");
+    let state = c.get("/api/state").await;
+    assert_eq!(state.json()["account_networks"][&id], json!({ "kind": "proxy", "country": "SG" }));
+    assert!(!state.text().contains("sealed") && !state.text().contains("203.0.113.7"));
+    assert!(!std::fs::read_to_string(&c.app.path).unwrap().contains("203.0.113.7"));
+
+    // Pengaturan yang rusak menutup jalur, bukan membukanya.
+    c.app.data.lock().unwrap().account_networks.get_mut(&id).unwrap().sealed_config = "rusak".into();
+    c.app.apply_network().await;
+    assert_eq!(own().2[0].1 .0, "socks5://127.0.0.1:1");
+
+    assert_eq!(c.call("DELETE", &path, None).await.status, 200);
+    assert!(own().2.is_empty());
+    assert_eq!(
+        c.call("PUT", "/api/accounts/tidak-ada/network", Some(proxy("socks5://h:1"))).await.status,
+        404
+    );
+
+    put(proxy("socks5://203.0.113.7:1080")).await;
+    assert_eq!(c.call("DELETE", &format!("/api/accounts/{id}"), None).await.status, 200);
+    assert!(own().2.is_empty() && c.app.account(&other).is_ok());
 }
 
 #[tokio::test]

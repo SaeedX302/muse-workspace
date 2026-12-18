@@ -2,7 +2,7 @@ use crate::{
     agents, dpapi,
     engine::{Engine, EngineError},
     groups,
-    net::{self, Plan, Route, WireGuard},
+    net::{self, Plan, Route, Routes, WireGuard},
     view::{Event, View},
 };
 use axum::{
@@ -119,6 +119,8 @@ pub struct App<E> {
     pub group_turns: tokio::sync::Semaphore,
     /// Kapan tiap grup terakhir dibuka di web.
     groups_seen: Mutex<HashMap<String, i64>>,
+    /// Dipegang selama pengaturan VPN diterapkan.
+    applying: tokio::sync::Mutex<()>,
 }
 
 impl<E: Engine> App<E> {
@@ -137,6 +139,7 @@ impl<E: Engine> App<E> {
             running: Mutex::default(),
             group_turns: tokio::sync::Semaphore::new(2),
             groups_seen: Mutex::default(),
+            applying: tokio::sync::Mutex::default(),
         }))
     }
 
@@ -182,7 +185,7 @@ impl<E: Engine> App<E> {
     /// Memindahkan akun dari waiting list ke VPN. Bila VPN belum siap, akunnya dibiarkan di waiting list.
     async fn check_vpn_requests(&self) {
         for id in self.engine.vpn_requests().await {
-            if let Err(e) = self.engine.test_network().await {
+            if let Err(e) = self.engine.test_network(Some(&id)).await {
                 eprintln!("VPN belum siap untuk akun di waiting list: {e:?}");
                 self.notify("VPN belum tersambung", "Buka Pengaturan, lalu Atur VPN.", &format!("akun={id}"));
                 continue;
@@ -193,7 +196,7 @@ impl<E: Engine> App<E> {
                 Ok(())
             });
             if saved.is_ok() {
-                self.apply_direct().await;
+                self.apply_network().await;
                 let _ = self.engine.show_login(&id).await;
             }
         }
@@ -222,26 +225,23 @@ impl<E: Engine> App<E> {
     /// Menerapkan pengaturan VPN yang tersimpan. Pengaturan yang rusak tetap menyalakan penjagaannya,
     /// sehingga akun tidak terbuka lewat internet biasa.
     pub async fn apply_network(&self) {
-        let (network, direct) = {
+        // Agar salinan pengaturan yang lebih lama tidak diterapkan belakangan.
+        let _applying = self.applying.lock().await;
+        let routes = {
             let d = self.data.lock().unwrap();
-            let direct = d.accounts.iter().filter(|a| a.direct).map(|a| a.id.clone()).collect();
-            (d.network.clone(), direct)
+            let saved = |n: &Network| {
+                plan(n).unwrap_or_else(|| Plan {
+                    route: Route::Proxy("socks5://127.0.0.1:1".into()),
+                    country: n.country.clone(),
+                })
+            };
+            Routes {
+                global: d.network.enabled.then(|| saved(&d.network)),
+                own: d.account_networks.iter().map(|(id, n)| (id.clone(), saved(n))).collect(),
+                direct: d.accounts.iter().filter(|a| a.direct).map(|a| a.id.clone()).collect(),
+            }
         };
-        let plan = network.enabled.then(|| {
-            plan(&network).unwrap_or_else(|| Plan {
-                route: Route::Proxy("socks5://127.0.0.1:1".into()),
-                country: network.country.clone(),
-            })
-        });
-        self.engine.set_network(plan, direct).await;
-    }
-
-    async fn apply_direct(&self) {
-        let direct = {
-            let d = self.data.lock().unwrap();
-            d.accounts.iter().filter(|a| a.direct).map(|a| a.id.clone()).collect()
-        };
-        self.engine.set_direct(direct).await;
+        self.engine.set_network(routes).await;
     }
 
     pub fn agent(&self, id: &str) -> Option<Agent> {
@@ -294,6 +294,8 @@ pub fn router<E: Engine>(app: Arc<App<E>>) -> Router {
         .route("/pairing", post(pairing))
         .route("/accounts", post(add_account))
         .route("/accounts/{id}", patch(edit_account).delete(remove_account))
+        .route("/accounts/{id}/network", put(edit_account_network).delete(remove_account_network))
+        .route("/accounts/{id}/network/test", post(test_account_network))
         .route("/accounts/{id}/login", post(login))
         .route("/accounts/{id}/refresh", post(refresh))
         .route("/accounts/{id}/new-chat", post(new_chat))
@@ -385,7 +387,8 @@ async fn require_device<E: Engine>(State(app): Shared<E>, mut request: Request, 
     let path = request.uri().path();
     let sensitive =
         matches!(path, "/pairing" | "/backup" | "/restore" | "/agents" | "/skills/scan" | "/network");
-    if (sensitive || path.starts_with("/agents/") || path.starts_with("/network/")) && !local {
+    let account_vpn = path.starts_with("/accounts/") && path.contains("/network");
+    if (sensitive || account_vpn || path.starts_with("/agents/") || path.starts_with("/network/")) && !local {
         return Failure::new(StatusCode::FORBIDDEN, "hanya_di_laptop").into_response();
     }
     request.extensions_mut().insert(device);
@@ -459,6 +462,9 @@ async fn state<E: Engine>(
             "enabled": data.network.enabled, "kind": data.network.kind, "country": data.network.country,
             "configured": !data.network.sealed_config.is_empty(), "installed": app.engine.vpn_installed(),
         },
+        "account_networks": data.account_networks.iter()
+            .map(|(id, n)| (id.clone(), json!({ "kind": n.kind, "country": n.country })))
+            .collect::<serde_json::Map<_, _>>(),
         "mute": data.mute, "local": local.0.0,
     }))
 }
@@ -493,7 +499,7 @@ async fn add_account<E: Engine>(
         Ok(())
     })?;
     if body.direct {
-        app.apply_direct().await;
+        app.apply_network().await;
     }
     Ok(Json(account))
 }
@@ -522,7 +528,7 @@ async fn edit_account<E: Engine>(
         Ok(Json(a.clone()))
     })?;
     if body.direct.is_some() {
-        app.apply_direct().await;
+        app.apply_network().await;
     }
     Ok(account)
 }
@@ -534,11 +540,13 @@ async fn remove_account<E: Engine>(State(app): Shared<E>, Path(id): Path<String>
     app.engine.remove(&id).await?;
     app.update(|d| {
         d.accounts.retain(|a| a.id != id);
+        d.account_networks.remove(&id);
         for group in &mut d.groups {
             group.members.retain(|m| *m != id);
         }
         Ok(())
     })?;
+    app.apply_network().await;
     app.locks.lock().unwrap().remove(&id);
     done()
 }
@@ -800,6 +808,8 @@ fn plan(network: &Network) -> Option<Plan> {
 
 #[derive(Deserialize)]
 struct NetworkBody {
+    /// Tidak dipakai untuk VPN khusus akun, yang menyala selama ada.
+    #[serde(default)]
     enabled: bool,
     kind: NetworkKind,
     country: String,
@@ -808,44 +818,78 @@ struct NetworkBody {
     config: String,
 }
 
-async fn edit_network<E: Engine>(State(app): Shared<E>, Json(body): Json<NetworkBody>) -> Outcome {
-    let country = body.country.trim().to_ascii_uppercase();
-    if !(country.is_empty() || (country.len() == 2 && country.chars().all(|c| c.is_ascii_alphabetic()))) {
-        return Err(Failure::bad("isian_tidak_sah"));
-    }
-    let config = body.config.trim();
-    if !config.is_empty() {
-        let ok = match body.kind {
-            NetworkKind::Proxy => net::valid_proxy(config),
-            NetworkKind::WireGuard => WireGuard::parse(config).is_some(),
-        };
-        if !ok {
-            return Err(Failure::bad(match body.kind {
-                NetworkKind::Proxy => "proxy_tidak_sah",
-                NetworkKind::WireGuard => "vpn_tidak_sah",
-            }));
+impl NetworkBody {
+    fn save_to(&self, n: &mut Network) -> Outcome<()> {
+        let country = self.country.trim().to_ascii_uppercase();
+        if !(country.is_empty() || (country.len() == 2 && country.chars().all(|c| c.is_ascii_alphabetic()))) {
+            return Err(Failure::bad("isian_tidak_sah"));
         }
-    }
-    app.update(|d| {
-        let n = &mut d.network;
-        if n.kind != body.kind {
+        if n.kind != self.kind {
             n.sealed_config.clear();
         }
+        let config = self.config.trim();
         if !config.is_empty() {
+            let (ok, code) = match self.kind {
+                NetworkKind::Proxy => (net::valid_proxy(config), "proxy_tidak_sah"),
+                NetworkKind::WireGuard => (WireGuard::parse(config).is_some(), "vpn_tidak_sah"),
+            };
+            if !ok {
+                return Err(Failure::bad(code));
+            }
             n.sealed_config = dpapi::seal(config).ok_or_else(|| Failure::bad("kunci_rusak"))?;
         }
-        if body.enabled && n.sealed_config.is_empty() {
+        if self.enabled && n.sealed_config.is_empty() {
             return Err(Failure::bad("vpn_belum_diatur"));
         }
-        (n.enabled, n.kind, n.country) = (body.enabled, body.kind, country);
+        (n.enabled, n.kind, n.country) = (self.enabled, self.kind, country);
+        Ok(())
+    }
+}
+
+async fn edit_network<E: Engine>(State(app): Shared<E>, Json(body): Json<NetworkBody>) -> Outcome {
+    app.update(|d| body.save_to(&mut d.network))?;
+    app.apply_network().await;
+    done()
+}
+
+async fn test_network<E: Engine>(State(app): Shared<E>) -> Outcome<Json<net::Exit>> {
+    Ok(Json(app.engine.test_network(None).await?))
+}
+
+/// Memberi akun VPN khusus, yang didahulukan dari VPN global.
+async fn edit_account_network<E: Engine>(
+    State(app): Shared<E>,
+    Path(id): Path<String>,
+    Json(mut body): Json<NetworkBody>,
+) -> Outcome {
+    body.enabled = true;
+    app.update(|d| {
+        let a = d.accounts.iter_mut().find(|a| a.id == id).ok_or_else(Failure::not_found)?;
+        a.direct = false;
+        body.save_to(d.account_networks.entry(id.clone()).or_default())
+    })?;
+    app.apply_network().await;
+    done()
+}
+
+/// Mengembalikan akun ke VPN global.
+async fn remove_account_network<E: Engine>(State(app): Shared<E>, Path(id): Path<String>) -> Outcome {
+    app.update(|d| {
+        let a = d.accounts.iter_mut().find(|a| a.id == id).ok_or_else(Failure::not_found)?;
+        a.direct = false;
+        d.account_networks.remove(&id);
         Ok(())
     })?;
     app.apply_network().await;
     done()
 }
 
-async fn test_network<E: Engine>(State(app): Shared<E>) -> Outcome<Json<net::Exit>> {
-    Ok(Json(app.engine.test_network().await?))
+async fn test_account_network<E: Engine>(
+    State(app): Shared<E>,
+    Path(id): Path<String>,
+) -> Outcome<Json<net::Exit>> {
+    app.account(&id)?;
+    Ok(Json(app.engine.test_network(Some(&id)).await?))
 }
 
 async fn install_vpn<E: Engine>(State(app): Shared<E>) -> Outcome {

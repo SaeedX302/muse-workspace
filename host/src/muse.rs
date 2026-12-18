@@ -1,7 +1,7 @@
 use crate::{
     api::now_ms,
     engine::{Chat, Engine, EngineError, Message},
-    net::{self, Exit, Plan, Tunnel},
+    net::{self, Exit, NetError, Routes, Tunnel},
     relay::Relay,
     view::{Event, LiveView, Screen},
 };
@@ -86,7 +86,7 @@ struct Slot {
     /// Dipegang selama berpindah obrolan, agar dua perpindahan tidak bertabrakan.
     moving: Arc<tokio::sync::Mutex<()>>,
     watch: Watch,
-    /// Jalur jendela yang dibuka tanpa VPN, agar bisa pindah ke VPN tanpa ditutup.
+    /// Ada bila VPN dipakai saat jendela dibuka, agar jalurnya bisa berganti tanpa menutup jendela.
     relay: Option<Relay>,
 }
 
@@ -148,7 +148,7 @@ pub struct MuseEngine {
     slots: Slots,
     views: Arc<Semaphore>,
     opening: tokio::sync::Mutex<()>,
-    tunnel: Tunnel,
+    tunnel: Arc<Tunnel>,
     network: Mutex<Routing>,
     /// Letak jendela yang ditutup selagi terlihat, agar penggantinya muncul di tempat yang sama.
     places: Mutex<HashMap<String, Place>>,
@@ -156,7 +156,10 @@ pub struct MuseEngine {
 
 #[derive(Default)]
 struct Routing {
+    /// VPN global menyala.
     on: bool,
+    /// VPN khusus milik akun, yang didahulukan dari VPN global.
+    own: HashMap<String, Arc<Tunnel>>,
     /// Akun yang tetap memakai internet biasa.
     direct: HashSet<String>,
 }
@@ -181,7 +184,7 @@ fn release(slot: &mut Slot) {
 
 impl MuseEngine {
     pub fn new(app: AppHandle, profiles: PathBuf) -> Self {
-        let tunnel = Tunnel::new(profiles.with_file_name("vpn"));
+        let tunnel = Arc::new(Tunnel::new(profiles.with_file_name("vpn"), "wireproxy".into()));
         Self {
             app,
             profiles,
@@ -270,17 +273,13 @@ impl MuseEngine {
         let _opening = self.opening.lock().await;
         let mut screen = None;
         let mut relay = None;
-        let vpn = if self.uses_vpn(id) {
-            match self.tunnel.ensure().await {
-                Ok(proxy) => Some(proxy),
-                Err(code) => {
-                    // Jendela yang sudah terbuka pun tidak boleh terus dipakai.
-                    self.close(id).await?;
-                    return Err(EngineError::Network(code));
-                }
+        let vpn = match self.route(id).await {
+            Ok(vpn) => vpn,
+            Err(code) => {
+                // Jendela yang sudah terbuka pun tidak boleh terus dipakai.
+                self.close(id).await?;
+                return Err(EngineError::Network(code));
             }
-        } else {
-            None
         };
         let win = match self.app.get_webview_window(&label(id)) {
             Some(win) => win,
@@ -293,10 +292,10 @@ impl MuseEngine {
                     eprintln!("gagal membuka jendela akun: {e}");
                     EngineError::Timeout
                 };
-                if vpn.is_none() && self.network.lock().unwrap().on {
-                    relay = Some(Relay::start().await.map_err(|_| EngineError::Timeout)?);
+                if self.has_vpn() {
+                    relay = Some(Relay::start(vpn.clone()).await.map_err(|_| EngineError::Timeout)?);
                 }
-                let proxy = vpn.clone().or_else(|| relay.as_ref().map(Relay::proxy));
+                let proxy = relay.as_ref().map(Relay::proxy);
                 let notes = broadcast::channel(16).0;
                 let mut built = self.build(id, &notes, proxy.as_deref());
                 // WebView2 menolak argumen baru selama proses lama akun ini belum benar-benar berhenti.
@@ -320,9 +319,9 @@ impl MuseEngine {
             );
         }
         let slot = slots.get_mut(id).ok_or(EngineError::Timeout)?;
-        if let (Some(relay), Some(proxy)) = (&slot.relay, &vpn) {
+        if let Some(relay) = &slot.relay {
             // Alamat VPN berubah bila wireproxy dinyalakan ulang.
-            relay.use_vpn(proxy);
+            relay.switch(vpn);
         }
         slot.busy += 1;
         slot.last_used_ms = now_ms();
@@ -344,31 +343,52 @@ impl MuseEngine {
             .map(|(id, _)| id.clone())
     }
 
-    fn uses_vpn(&self, id: &str) -> bool {
+    /// VPN untuk akun ini, atau `None` bila memakai internet biasa.
+    fn tunnel_of(&self, id: &str) -> Option<Arc<Tunnel>> {
         let network = self.network.lock().unwrap();
-        network.on && !network.direct.contains(id)
+        if network.direct.contains(id) {
+            return None;
+        }
+        network.own.get(id).cloned().or_else(|| network.on.then(|| self.tunnel.clone()))
     }
 
-    /// Menutup semua akun yang seharusnya lewat VPN.
-    async fn close_vpn_windows(&self) {
-        let ids: Vec<_> = self.slots.lock().keys().cloned().collect();
-        for id in ids.iter().filter(|id| self.uses_vpn(id)) {
-            let _ = self.close(id).await;
+    fn has_vpn(&self) -> bool {
+        let network = self.network.lock().unwrap();
+        network.on || !network.own.is_empty()
+    }
+
+    /// Alamat proxy yang sudah dipastikan hidup. `None` berarti akun ini memakai internet biasa.
+    async fn route(&self, id: &str) -> Result<Option<String>, NetError> {
+        match self.tunnel_of(id) {
+            Some(tunnel) => tunnel.ensure().await.map(Some),
+            None => Ok(None),
         }
     }
 
-    /// Memindahkan jendela yang terbuka ke VPN tanpa menutupnya. Halamannya masih perlu dimuat ulang.
-    async fn move_to_vpn(&self, id: &str) -> bool {
-        let Ok(proxy) = self.tunnel.ensure().await else { return false };
-        let mut slots = self.slots.lock();
-        let Some(slot) = slots.get_mut(id) else { return false };
-        if !slot.relay.as_ref().is_some_and(|r| r.use_vpn(&proxy)) {
-            return false;
+    /// Memakai jalur baru di jendela yang sama. Jendela tanpa perantara, atau yang VPN-nya mati, ditutup.
+    async fn reroute(&self, id: &str) {
+        let blocked = {
+            let slots = self.slots.lock();
+            let relay = slots.get(id).and_then(|s| s.relay.as_ref());
+            relay.map(Relay::block).is_some()
+        };
+        if blocked {
+            if let Ok(vpn) = self.route(id).await {
+                if let Some(slot) = self.slots.lock().get_mut(id) {
+                    if let Some(relay) = &slot.relay {
+                        relay.switch(vpn);
+                    }
+                    slot.opened_ms = now_ms();
+                    slot.group = Some(String::new());
+                    slot.anchor = None;
+                }
+                let win = self.app.get_webview_window(&label(id));
+                if win.is_some_and(|w| w.navigate(HOME.parse().expect("URL tetap")).is_ok()) {
+                    return;
+                }
+            }
         }
-        slot.opened_ms = now_ms();
-        slot.group = Some(String::new());
-        slot.anchor = None;
-        true
+        let _ = self.close(id).await;
     }
 
     async fn close(&self, id: &str) -> Result<(), EngineError> {
@@ -852,40 +872,39 @@ impl Engine for MuseEngine {
         Err(EngineError::Timeout)
     }
 
-    async fn set_network(&self, plan: Option<Plan>, direct: Vec<String>) {
+    async fn set_network(&self, routes: Routes) {
         let _opening = self.opening.lock().await;
-        let next = Routing { on: plan.is_some(), direct: direct.into_iter().collect() };
         let ids: Vec<_> = self.slots.lock().keys().cloned().collect();
-        for id in ids {
-            // Yang berpindah jalur dan yang memakai VPN lama sama-sama dibuka ulang.
-            if self.uses_vpn(&id) || (next.on && !next.direct.contains(&id)) {
-                let _ = self.close(&id).await;
-            }
+        let before: Vec<_> = ids.iter().map(|id| self.tunnel_of(id)).collect();
+        let mut old = std::mem::take(&mut self.network.lock().unwrap().own);
+        let on = routes.global.is_some();
+        // Jalur lama dimatikan di sini, jadi jendela yang memakainya tertahan sampai dapat jalur baru.
+        let mut changed = Vec::new();
+        if self.tunnel.set(routes.global).await {
+            changed.push(self.tunnel.clone());
         }
-        *self.network.lock().unwrap() = next;
-        self.tunnel.set(plan).await;
-    }
-
-    async fn set_direct(&self, direct: Vec<String>) {
-        let _opening = self.opening.lock().await;
-        let next: HashSet<_> = direct.into_iter().collect();
-        let ids: Vec<_> = self.slots.lock().keys().cloned().collect();
-        let on = self.network.lock().unwrap().on;
-        let mut moved = Vec::new();
-        for id in ids {
-            if on && self.uses_vpn(&id) == next.contains(&id) {
-                if next.contains(&id) || !self.move_to_vpn(&id).await {
-                    let _ = self.close(&id).await;
-                } else {
-                    moved.push(id);
-                }
+        let mut own = HashMap::new();
+        for (id, plan) in routes.own {
+            let dir = || self.profiles.with_file_name("vpn");
+            let tunnel =
+                old.remove(&id).unwrap_or_else(|| Arc::new(Tunnel::new(dir(), format!("akun-{id}"))));
+            if tunnel.set(Some(plan)).await {
+                changed.push(tunnel.clone());
             }
+            own.insert(id, tunnel);
         }
-        self.network.lock().unwrap().direct = next;
-        for id in moved {
-            let win = self.app.get_webview_window(&label(&id));
-            if !win.is_some_and(|w| w.navigate(HOME.parse().expect("URL tetap")).is_ok()) {
-                let _ = self.close(&id).await;
+        for tunnel in old.into_values() {
+            tunnel.set(None).await;
+        }
+        *self.network.lock().unwrap() = Routing { on, own, direct: routes.direct.into_iter().collect() };
+        for (id, before) in ids.iter().zip(before) {
+            let same = match (&before, &self.tunnel_of(id)) {
+                (None, None) => true,
+                (Some(a), Some(b)) => Arc::ptr_eq(a, b) && !changed.iter().any(|c| Arc::ptr_eq(c, b)),
+                _ => false,
+            };
+            if !same {
+                self.reroute(id).await;
             }
         }
     }
@@ -894,7 +913,8 @@ impl Engine for MuseEngine {
         let ids: Vec<_> = {
             let slots = self.slots.lock();
             let network = self.network.lock().unwrap();
-            slots.keys().filter(|id| network.on && network.direct.contains(*id)).cloned().collect()
+            let has_vpn = |id: &String| network.on || network.own.contains_key(id);
+            slots.keys().filter(|id| network.direct.contains(*id) && has_vpn(id)).cloned().collect()
         };
         let mut asked = Vec::new();
         for id in ids {
@@ -908,8 +928,9 @@ impl Engine for MuseEngine {
         asked
     }
 
-    async fn test_network(&self) -> Result<Exit, EngineError> {
-        self.tunnel.test().await.map_err(EngineError::Network)
+    async fn test_network(&self, id: Option<&str>) -> Result<Exit, EngineError> {
+        let own = id.and_then(|id| self.network.lock().unwrap().own.get(id).cloned());
+        own.unwrap_or_else(|| self.tunnel.clone()).test().await.map_err(EngineError::Network)
     }
 
     async fn install_vpn(&self) -> Result<(), EngineError> {
@@ -921,13 +942,22 @@ impl Engine for MuseEngine {
     }
 
     async fn alerts(&self) -> Vec<(String, Alert)> {
-        let guarded = self.slots.lock().keys().any(|id| self.uses_vpn(id));
-        if guarded {
+        let open: Vec<_> = self.slots.lock().keys().cloned().collect();
+        if open.iter().any(|id| self.tunnel_of(id).is_some()) {
             // Dikunci agar jendela tidak sedang dibuka ketika diputuskan untuk ditutup.
             let _opening = self.opening.lock().await;
-            if let Err(code) = self.tunnel.ensure().await {
-                eprintln!("VPN tidak siap ({code}), akun yang memakainya ditutup");
-                self.close_vpn_windows().await;
+            for id in open {
+                match self.route(&id).await {
+                    Ok(vpn) => {
+                        if let Some(relay) = self.slots.lock().get(&id).and_then(|s| s.relay.as_ref()) {
+                            relay.switch(vpn);
+                        }
+                    }
+                    Err(code) => {
+                        eprintln!("VPN tidak siap ({code}), akun yang memakainya ditutup");
+                        let _ = self.close(&id).await;
+                    }
+                }
             }
         }
         let ids: Vec<_> = {

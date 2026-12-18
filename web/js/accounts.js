@@ -27,8 +27,9 @@ function avatar(a) {
 }
 
 function networkName(a) {
-  if (!state.network.enabled) return 'Tanpa VPN';
-  return a?.direct ? 'Tanpa VPN' : ('VPN ' + state.network.country).trim();
+  const own = state.account_networks[a?.id];
+  if (a?.direct || !(own || state.network.enabled)) return 'Tanpa VPN';
+  return own ? `VPN ${own.country} khusus`.replace('  ', ' ') : `VPN ${state.network.country}`.trim();
 }
 
 function accountRow(a) {
@@ -215,7 +216,8 @@ function editAccount(a) {
       h('button', { type: 'button', textContent: a.logged_in ? 'Buka di laptop' : 'Login di laptop', onclick: close(() => login(a.id)) }),
       h('button', { type: 'button', textContent: 'Redeem kode', onclick: close(() => redeem(a)) }),
       h('button', { type: 'button', textContent: 'Ekspor obrolan', onclick: close(() => exportAccount(a)) }),
-      state.network.enabled ? h('button', { type: 'button', textContent: a.direct ? 'Pakai VPN' : 'Tanpa VPN', onclick: close(() => setDirect(a, !a.direct)) }) : '',
+      state.local ? h('button', { type: 'button', textContent: 'Atur VPN', onclick: () => { $('dialog').close(); editAccountVpn(a); } }) : '',
+      state.network.enabled || state.account_networks[a.id] ? h('button', { type: 'button', textContent: a.direct ? 'Pakai VPN' : 'Tanpa VPN', onclick: close(() => setDirect(a, !a.direct)) }) : '',
       h('button', { type: 'button', textContent: a.pinned ? 'Lepas pin' : 'Pin di atas', onclick: close(async () => put(await api('PATCH', `/accounts/${a.id}`, { pinned: !a.pinned }))) }),
       h('button', { type: 'button', className: 'danger', textContent: 'Hapus', onclick: () => { $('dialog').close(); removeAccount(a); } }))],
     submit: async () => put(await api('PATCH', `/accounts/${a.id}`, {

@@ -45,7 +45,7 @@ const ERRORS = {
   dipindah: 'Tampilan ini sedang dibuka di tempat lain.',
 };
 
-let state = { accounts: [], skills: [], devices: [], groups: [], prompts: [], agents: [], network: { enabled: false, kind: 'wireguard', country: 'US' }, mute: false, local: false };
+let state = { accounts: [], skills: [], devices: [], groups: [], prompts: [], agents: [], network: { enabled: false, kind: 'wireguard', country: 'US' }, account_networks: {}, mute: false, local: false };
 let current = localStorage.getItem('akun');
 let tagFilter = null;
 /** Draf per akun, agar pesan tidak terkirim ke akun yang salah setelah berpindah. */

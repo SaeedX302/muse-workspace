@@ -154,7 +154,7 @@ fn main() {
         .expect("muse-workspace gagal dimulai")
         .run(|app, event| {
             if let (RunEvent::Exit, Some(server)) = (&event, app.try_state::<Server>()) {
-                tauri::async_runtime::block_on(server.engine.set_network(None, Vec::new()));
+                tauri::async_runtime::block_on(server.engine.set_network(net::Routes::default()));
             }
             // Tanpa jendela pun program tetap hidup di tray.
             if let RunEvent::ExitRequested { api, code: None, .. } = event {

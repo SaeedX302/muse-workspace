@@ -27,18 +27,29 @@ const WIREPROXY_URL: &str =
     "https://github.com/pufferffish/wireproxy/releases/download/v1.1.3/wireproxy_windows_amd64.tar.gz";
 const WIREPROXY_SHA256: &str = "bce041ea9fe0f8a3351301dcbe29cdf6a523bb25cf9c62f17ebb5699a8051d0f";
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub enum Route {
     /// Alamat proxy tanpa kata sandi, misalnya `socks5://127.0.0.1:1080`.
     Proxy(String),
     WireGuard(WireGuard),
 }
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub struct Plan {
     pub route: Route,
     /// Kode negara dua huruf; kosong berarti tidak diperiksa.
     pub country: String,
+}
+
+/// Jalur semua akun.
+#[derive(Default)]
+pub struct Routes {
+    /// Dipakai akun yang tidak punya jalur sendiri. `None` berarti internet biasa.
+    pub global: Option<Plan>,
+    /// (akun, jalur khususnya)
+    pub own: Vec<(String, Plan)>,
+    /// Akun yang tetap memakai internet biasa.
+    pub direct: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -155,12 +166,14 @@ struct State {
 
 pub struct Tunnel {
     dir: PathBuf,
+    /// Membedakan file milik tiap jalur; program wireproxy-nya dipakai bersama.
+    name: String,
     state: Mutex<State>,
 }
 
 impl Tunnel {
-    pub fn new(dir: PathBuf) -> Self {
-        let tunnel = Self { dir, state: Mutex::default() };
+    pub fn new(dir: PathBuf, name: String) -> Self {
+        let tunnel = Self { dir, name, state: Mutex::default() };
         // Sisa dari program yang tertutup paksa.
         if let Some(pid) =
             fs::read_to_string(tunnel.pid_file()).ok().and_then(|t| t.trim().parse::<u32>().ok())
@@ -176,7 +189,7 @@ impl Tunnel {
     }
 
     fn pid_file(&self) -> PathBuf {
-        self.dir.join("wireproxy.pid")
+        self.dir.join(format!("{}.pid", self.name))
     }
 
     fn program(&self) -> PathBuf {
@@ -215,10 +228,15 @@ impl Tunnel {
         }
     }
 
-    pub async fn set(&self, plan: Option<Plan>) {
+    /// Mengembalikan apakah jalurnya benar-benar berubah.
+    pub async fn set(&self, plan: Option<Plan>) -> bool {
         let mut state = self.state.lock().await;
+        if state.plan == plan {
+            return false;
+        }
         stop(&mut state, &self.pid_file()).await;
         state.plan = plan;
+        true
     }
 
     /// Alamat proxy yang sudah dipastikan hidup dan keluar dari negara yang benar.
@@ -274,7 +292,7 @@ impl Tunnel {
         }
         const FAILED: NetError = "vpn_mati";
         let port = TcpListener::bind("127.0.0.1:0").and_then(|l| l.local_addr()).map_err(|_| FAILED)?.port();
-        let file = self.dir.join("wireproxy.conf");
+        let file = self.dir.join(format!("{}.conf", self.name));
         fs::write(&file, config.config(port)).map_err(|_| FAILED)?;
         let mut child = Command::new(self.program())
             .arg("-c")
@@ -419,7 +437,7 @@ mod tests {
     #[tokio::test]
     async fn dead_proxy_is_an_error_not_a_bypass() {
         let dir = tempfile::tempdir().unwrap();
-        let tunnel = Tunnel::new(dir.path().into());
+        let tunnel = Tunnel::new(dir.path().into(), "uji".into());
         assert_eq!(tunnel.ensure().await, Err("vpn_belum_diatur"));
         let plan = Plan { route: Route::Proxy("socks5://127.0.0.1:9".into()), country: "US".into() };
         tunnel.set(Some(plan)).await;

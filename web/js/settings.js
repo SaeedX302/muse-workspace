@@ -49,18 +49,25 @@ function renderVpn() {
 async function saveVpn(change) {
   const { enabled, kind, country } = state.network;
   await api('PUT', '/network', { enabled, kind, country, ...change });
-  state.network = (await api('GET', '/state')).network;
+  await reloadVpn();
+}
+async function reloadVpn() {
+  const fresh = await api('GET', '/state');
+  Object.assign(state, { network: fresh.network, account_networks: fresh.account_networks, accounts: fresh.accounts });
   renderVpn();
   renderAccounts();
   renderChatHead();
+}
+async function showExit(path, name) {
+  const { ip, country } = await api('POST', `${path}/test`);
+  toast(`${name} tersambung. Muse melihat Anda dari ${country} dengan alamat ${ip}.`);
 }
 const testVpn = guard(async () => {
   $('test-vpn').disabled = true;
   $('vpn-status').textContent = 'Menguji…';
   try {
-    const { ip, country } = await api('POST', '/network/test');
+    await showExit('/network', 'VPN global');
     renderVpn();
-    toast(`VPN tersambung. Muse melihat Anda dari ${country} dengan alamat ${ip}.`);
   } catch (e) {
     renderVpn();
     throw e;
@@ -75,55 +82,102 @@ $('toggle-vpn').onclick = guard(async () => {
     return testVpn();
   }
   ask({
-    title: 'Matikan VPN?', ok: 'Matikan VPN', danger: true,
-    body: [h('p', { textContent: 'Semua akun akan dibuka lewat internet biasa, sehingga Muse melihat alamat Anda yang sebenarnya.' })],
+    title: 'Matikan VPN global?', ok: 'Matikan VPN', danger: true,
+    body: [h('p', { textContent: 'Akun yang ikut VPN global akan dibuka lewat internet biasa, sehingga Muse melihat alamat Anda yang sebenarnya. VPN khusus akun tetap menyala.' })],
     submit: () => saveVpn({ enabled: false }),
   });
 });
-$('edit-vpn').onclick = () => {
-  const n = state.network;
+/** Isian satu VPN, dipakai VPN global dan VPN khusus akun. `n` kosong bila belum pernah diatur. */
+function vpnForm(n) {
   const kind = field('Jenis', {}, 'select');
   kind.input.append(h('option', { value: 'wireguard', textContent: 'File WireGuard (.conf)' }), h('option', { value: 'proxy', textContent: 'Proxy SOCKS5 atau HTTP' }));
-  kind.input.value = n.kind;
+  kind.input.value = n?.kind ?? 'wireguard';
   const file = field('File dari penyedia VPN', { type: 'file', accept: '.conf' });
   const proxy = field('Alamat proxy', { placeholder: 'socks5://127.0.0.1:1080' });
-  const country = field('Kode negara yang wajib', { value: n.configured ? n.country : 'US', maxLength: 2, placeholder: 'Kosongkan agar tidak diperiksa' });
-  const boxes = state.accounts.map((a) => h('input', { type: 'checkbox', checked: n.configured && !a.direct }));
+  const country = field('Kode negara yang wajib', { value: n ? n.country : 'US', maxLength: 2, placeholder: 'Kosongkan agar tidak diperiksa' });
   const note = h('p', { className: 'meta' });
   const adapt = () => {
     const wg = kind.input.value === 'wireguard';
     for (const el of file.nodes) el.hidden = !wg;
     for (const el of proxy.nodes) el.hidden = wg;
     note.textContent = [
-      wg && !n.installed ? 'Saat disimpan, program wireproxy 1.1.3 (sekitar 4 MB) diunduh dari GitHub dan checksum-nya diperiksa.' : '',
-      n.configured && n.kind === kind.input.value ? 'Kosongkan isian untuk memakai yang sudah tersimpan.' : '',
+      wg && !state.network.installed ? 'Saat disimpan, program wireproxy 1.1.3 (sekitar 4 MB) diunduh dari GitHub dan checksum-nya diperiksa.' : '',
+      n && n.kind === kind.input.value ? 'Kosongkan isian untuk memakai yang sudah tersimpan.' : '',
       'Isinya disegel dengan akun Windows Anda. Negara diperiksa lewat cloudflare.com.',
     ].filter(Boolean).join(' ');
   };
   kind.input.onchange = adapt;
   adapt();
-  ask({
-    title: 'VPN khusus Muse', ok: 'Simpan dan nyalakan', body: [...kind.nodes, ...file.nodes, ...proxy.nodes, ...country.nodes,
-      h('label', { textContent: 'Akun yang lewat VPN' }), ...boxes.map((b, i) => h('label', { className: 'check' }, b, state.accounts[i].alias)), note],
-    submit: async () => {
-      if (boxes.length && !boxes.some((b) => b.checked)) fail('Pilih minimal satu akun yang lewat VPN.');
+  return {
+    nodes: [...kind.nodes, ...file.nodes, ...proxy.nodes, ...country.nodes], note,
+    read: async () => {
       const wg = kind.input.value === 'wireguard';
       const config = wg ? (await file.input.files[0]?.text()) ?? '' : proxy.input.value;
-      if (wg && !n.installed) {
+      if (wg && !state.network.installed) {
         $('dialog-error').textContent = 'Mengunduh wireproxy…';
         await api('POST', '/network/install');
-        n.installed = true;
+        state.network.installed = true;
         $('dialog-error').textContent = '';
       }
+      return { kind: kind.input.value, country: country.input.value, config };
+    },
+  };
+}
+
+$('edit-vpn').onclick = () => {
+  const n = state.network;
+  const form = vpnForm(n.configured ? n : null);
+  const accounts = state.accounts.filter((a) => !state.account_networks[a.id]);
+  const boxes = accounts.map((a) => h('input', { type: 'checkbox', checked: n.configured && !a.direct }));
+  ask({
+    title: 'VPN global', ok: 'Simpan dan nyalakan', body: [...form.nodes,
+      h('label', { textContent: 'Akun yang ikut VPN global' }), ...boxes.map((b, i) => h('label', { className: 'check' }, b, accounts[i].alias)),
+      h('p', { className: 'meta', textContent: 'Akun dengan VPN khusus tidak ada di daftar ini. Aturannya ada di ⋯ pada akun, lalu Atur VPN.' }), form.note],
+    submit: async () => {
+      if (boxes.length && !boxes.some((b) => b.checked)) fail('Pilih minimal satu akun yang ikut VPN global.');
+      const change = await form.read();
       // Pengecualian disimpan lebih dulu, agar akun lain tidak sempat dibuka lewat VPN.
-      for (const [i, a] of state.accounts.entries()) {
+      for (const [i, a] of accounts.entries()) {
         if (a.direct === boxes[i].checked) put(await api('PATCH', `/accounts/${a.id}`, { direct: !boxes[i].checked }));
       }
-      await saveVpn({ enabled: true, kind: kind.input.value, country: country.input.value, config });
+      await saveVpn({ enabled: true, ...change });
       testVpn();
     },
   });
 };
+
+/** Memilih jalur satu akun: ikut VPN global, VPN khusus, atau tanpa VPN. */
+function editAccountVpn(a) {
+  const own = state.account_networks[a.id];
+  const path = `/accounts/${a.id}/network`;
+  const form = vpnForm(own);
+  const route = field('Jalur akun ini', {}, 'select');
+  const global = state.network.enabled ? `VPN ${state.network.country}`.trim() : 'mati, memakai internet biasa';
+  route.input.append(h('option', { value: 'global', textContent: `Ikut VPN global (${global})` }),
+    h('option', { value: 'own', textContent: 'VPN khusus akun ini' }), h('option', { value: 'direct', textContent: 'Tanpa VPN' }));
+  route.input.value = a.direct ? 'direct' : own ? 'own' : 'global';
+  const fields = h('div', {}, ...form.nodes, form.note,
+    h('p', { className: 'meta', textContent: 'Pakai file yang berbeda untuk tiap akun. Satu file WireGuard yang dipakai bersamaan membuat sambungannya terputus-putus.' }));
+  const warning = h('p', { className: 'meta', textContent: 'Muse akan melihat alamat internet laptop Anda yang sebenarnya.' });
+  const adapt = () => {
+    fields.hidden = route.input.value !== 'own';
+    warning.hidden = route.input.value !== 'direct' && (route.input.value !== 'global' || state.network.enabled);
+  };
+  route.input.onchange = adapt;
+  adapt();
+  ask({
+    title: `VPN untuk ${a.alias}`, ok: 'Simpan', body: [...route.nodes, fields, warning],
+    submit: async () => {
+      const choice = route.input.value;
+      if (choice === 'own') await api('PUT', path, await form.read());
+      else if (choice === 'direct') await api('PATCH', `/accounts/${a.id}`, { direct: true });
+      else await api('DELETE', path);
+      await reloadVpn();
+      pollSoon();
+      if (choice === 'own') guard(showExit)(path, a.alias);
+    },
+  });
+}
 
 const KINDS = { claude: 'Claude Code', codex: 'Codex', api: 'API kompatibel OpenAI' };
 function renderAgents() {

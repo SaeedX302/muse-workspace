@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -83,7 +84,10 @@ pub struct Data {
     pub groups: Vec<Group>,
     pub prompts: Vec<Prompt>,
     pub agents: Vec<Agent>,
+    /// VPN global.
     pub network: Network,
+    /// VPN khusus per akun, dengan ID akun sebagai kunci. Dipakai walaupun VPN global mati.
+    pub account_networks: BTreeMap<String, Network>,
     /// Notifikasi Windows dimatikan.
     pub mute: bool,
 }
