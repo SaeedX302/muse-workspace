@@ -10,7 +10,7 @@ param(
   [Parameter(Mandatory)][string]$Tautan,
   [string]$Nama,
   [string]$Deskripsi,
-  [ValidateSet('Prompt', 'Skill')][string]$Jenis,
+  [string]$Jenis,
   [switch]$Manual,
   [string]$Berkas = (Join-Path $PSScriptRoot 'produk.json')
 )
@@ -45,10 +45,10 @@ function Read-Isian($label, $bawaan) {
 }
 if (-not $Nama) { $Nama = Read-Isian 'Nama produk' $awal.Nama }
 if (-not $PSBoundParameters.ContainsKey('Deskripsi')) { $Deskripsi = Read-Isian 'Manfaat dalam satu kalimat' $awal.Deskripsi }
-if (-not $Jenis) { $Jenis = Read-Isian 'Jenis, Prompt atau Skill' $(if ($awal.Jenis) { $awal.Jenis } else { 'Prompt' }) }
+if (-not $Jenis) { $Jenis = Read-Isian 'Jenis, misalnya Prompt atau Skill' $(if ($awal.Jenis) { $awal.Jenis } else { 'Prompt' }) }
 if (-not "$Nama".Trim()) { throw 'Nama produk wajib diisi.' }
 
-$kartu = [pscustomobject][ordered]@{ type = $Jenis; name = "$Nama".Trim(); description = "$Deskripsi".Trim(); url = $url }
+$kartu = [pscustomobject][ordered]@{ type = "$Jenis".Trim(); name = "$Nama".Trim(); description = "$Deskripsi".Trim(); url = $url }
 $hasil = if ($lama) { @($daftar | ForEach-Object { if ($_.url -eq $url) { $kartu } else { $_ } }) } else { @($daftar) + $kartu }
 [IO.File]::WriteAllText($Berkas, (ConvertTo-Json -InputObject @($hasil)) + "`n")
 
