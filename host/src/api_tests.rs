@@ -809,6 +809,17 @@ async fn prompts_are_managed_and_only_fill() {
     assert_eq!(c.call("PUT", &path, Some(edit)).await.status, 200);
     assert_eq!(c.get("/api/state").await.json()["prompts"][0]["text"], "Ringkas tiga poin:");
 
+    let long = "a".repeat(60_000);
+    let edit = json!({ "name": "Ringkas", "text": long });
+    assert_eq!(c.call("PUT", &path, Some(edit)).await.json()["text"], long);
+    let other = c.add("Panjang").await;
+    for action in ["fill", "chat"] {
+        let path = format!("/api/accounts/{other}/{action}");
+        assert_eq!(c.post(&path, json!({ "text": long })).await.status, 200);
+    }
+    c.app.engine.filled.lock().unwrap().clear();
+    c.app.engine.sent.lock().unwrap().clear();
+
     let fill = format!("/api/accounts/{id}/fill");
     assert_eq!(c.post(&fill, json!({ "text": "Ringkas" })).await.status, 200);
     assert_eq!(*c.app.engine.filled.lock().unwrap(), ["Ringkas"]);

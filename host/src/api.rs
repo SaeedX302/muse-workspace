@@ -605,7 +605,7 @@ async fn send_chat<E: Engine>(
     Json(body): Json<NewMessage>,
 ) -> Outcome {
     app.account(&id)?;
-    let text = required(&body.text, 50_000)?;
+    let text = required(&body.text, usize::MAX)?;
     let skill = app.skill(body.skill_id.as_deref())?;
     let lock = app.lock(&id);
     let _turn = lock.lock().await;
@@ -715,7 +715,7 @@ async fn fill_chat<E: Engine>(
     Json(body): Json<FillBody>,
 ) -> Outcome {
     app.account(&id)?;
-    let text = required(&body.text, 50_000)?;
+    let text = required(&body.text, usize::MAX)?;
     let lock = app.lock(&id);
     let _turn = lock.lock().await;
     app.note_login(&id, app.engine.fill(&id, &text).await)?;
@@ -750,7 +750,7 @@ struct PromptBody {
 
 impl PromptBody {
     fn into_prompt(self, id: String) -> Outcome<Prompt> {
-        Ok(Prompt { id, name: required(&self.name, 40)?, text: required(&self.text, 20_000)? })
+        Ok(Prompt { id, name: required(&self.name, 40)?, text: required(&self.text, usize::MAX)? })
     }
 }
 
@@ -1111,7 +1111,7 @@ async fn send_group<E: Engine>(
     Path(id): Path<String>,
     Json(body): Json<GroupQuestion>,
 ) -> Outcome {
-    let text = required(&body.text, 20_000)?;
+    let text = required(&body.text, usize::MAX)?;
     let skill = app.skill(body.skill_id.as_deref())?;
     groups::start(&app, &id, &text, skills::compose(skill.as_ref(), &text), body.to)?;
     done()

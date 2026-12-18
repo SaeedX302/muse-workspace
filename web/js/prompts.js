@@ -25,7 +25,7 @@ function renderPrompts() {
 }
 function editPrompt(p) {
   const name = field('Nama tombol', { required: true, maxLength: 40, value: p?.name ?? '' });
-  const text = field('Isi pesan', { required: true, maxLength: 20000, value: p?.text ?? '' }, 'textarea');
+  const text = field('Isi pesan', { required: true, value: p?.text ?? '' }, 'textarea');
   ask({
     title: p ? 'Ubah prompt' : 'Buat prompt', ok: 'Simpan', body: [...name.nodes, ...text.nodes],
     submit: async () => {
