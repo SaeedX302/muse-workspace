@@ -9,6 +9,7 @@ mod engine;
 mod groups;
 mod muse;
 mod net;
+mod relay;
 mod view;
 
 use api::{App, PORT};

@@ -2,6 +2,7 @@ use crate::{
     api::now_ms,
     engine::{Chat, Engine, EngineError, Message},
     net::{self, Exit, Plan, Tunnel},
+    relay::Relay,
     view::{Event, LiveView, Screen},
 };
 use muse_core::{
@@ -85,6 +86,8 @@ struct Slot {
     /// Dipegang selama berpindah obrolan, agar dua perpindahan tidak bertabrakan.
     moving: Arc<tokio::sync::Mutex<()>>,
     watch: Watch,
+    /// Jalur jendela yang dibuka tanpa VPN, agar bisa pindah ke VPN tanpa ditutup.
+    relay: Option<Relay>,
 }
 
 impl Slot {
@@ -266,7 +269,8 @@ impl MuseEngine {
     async fn try_lease(&self, id: &str) -> Result<Option<Lease>, EngineError> {
         let _opening = self.opening.lock().await;
         let mut screen = None;
-        let proxy = if self.uses_vpn(id) {
+        let mut relay = None;
+        let vpn = if self.uses_vpn(id) {
             match self.tunnel.ensure().await {
                 Ok(proxy) => Some(proxy),
                 Err(code) => {
@@ -289,6 +293,10 @@ impl MuseEngine {
                     eprintln!("gagal membuka jendela akun: {e}");
                     EngineError::Timeout
                 };
+                if vpn.is_none() && self.network.lock().unwrap().on {
+                    relay = Some(Relay::start().await.map_err(|_| EngineError::Timeout)?);
+                }
+                let proxy = vpn.clone().or_else(|| relay.as_ref().map(Relay::proxy));
                 let notes = broadcast::channel(16).0;
                 let mut built = self.build(id, &notes, proxy.as_deref());
                 // WebView2 menolak argumen baru selama proses lama akun ini belum benar-benar berhenti.
@@ -308,10 +316,14 @@ impl MuseEngine {
         if screen.is_some() {
             slots.insert(
                 id.into(),
-                Slot { opened_ms: now_ms(), group: Some(String::new()), screen, ..Default::default() },
+                Slot { opened_ms: now_ms(), group: Some(String::new()), screen, relay, ..Default::default() },
             );
         }
         let slot = slots.get_mut(id).ok_or(EngineError::Timeout)?;
+        if let (Some(relay), Some(proxy)) = (&slot.relay, &vpn) {
+            // Alamat VPN berubah bila wireproxy dinyalakan ulang.
+            relay.use_vpn(proxy);
+        }
         slot.busy += 1;
         slot.last_used_ms = now_ms();
         let settles_at_ms = slot.opened_ms + SETTLE_MS;
@@ -343,6 +355,20 @@ impl MuseEngine {
         for id in ids.iter().filter(|id| self.uses_vpn(id)) {
             let _ = self.close(id).await;
         }
+    }
+
+    /// Memindahkan jendela yang terbuka ke VPN tanpa menutupnya. Halamannya masih perlu dimuat ulang.
+    async fn move_to_vpn(&self, id: &str) -> bool {
+        let Ok(proxy) = self.tunnel.ensure().await else { return false };
+        let mut slots = self.slots.lock();
+        let Some(slot) = slots.get_mut(id) else { return false };
+        if !slot.relay.as_ref().is_some_and(|r| r.use_vpn(&proxy)) {
+            return false;
+        }
+        slot.opened_ms = now_ms();
+        slot.group = Some(String::new());
+        slot.anchor = None;
+        true
     }
 
     async fn close(&self, id: &str) -> Result<(), EngineError> {
@@ -845,12 +871,23 @@ impl Engine for MuseEngine {
         let next: HashSet<_> = direct.into_iter().collect();
         let ids: Vec<_> = self.slots.lock().keys().cloned().collect();
         let on = self.network.lock().unwrap().on;
+        let mut moved = Vec::new();
         for id in ids {
             if on && self.uses_vpn(&id) == next.contains(&id) {
-                let _ = self.close(&id).await;
+                if next.contains(&id) || !self.move_to_vpn(&id).await {
+                    let _ = self.close(&id).await;
+                } else {
+                    moved.push(id);
+                }
             }
         }
         self.network.lock().unwrap().direct = next;
+        for id in moved {
+            let win = self.app.get_webview_window(&label(&id));
+            if !win.is_some_and(|w| w.navigate(HOME.parse().expect("URL tetap")).is_ok()) {
+                let _ = self.close(&id).await;
+            }
+        }
     }
 
     async fn vpn_requests(&self) -> Vec<String> {

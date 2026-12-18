@@ -18,7 +18,7 @@
       button.disabled = true;
       button.textContent = 'Menghubungkan VPN…';
       window.__mwVpn = true;
-      // Bila berhasil, jendela ini ditutup dan dibuka ulang, jadi tulisan berikut hanya terlihat saat gagal.
+      // Bila berhasil, halaman ini dimuat ulang, jadi tulisan berikut hanya terlihat saat gagal.
       setTimeout(() => { button.disabled = false; button.textContent = 'VPN belum tersambung. Coba lagi'; }, 30000);
     };
     document.body.append(button);
