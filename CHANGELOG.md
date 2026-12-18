@@ -2,7 +2,7 @@
 
 Semua perubahan penting Muse Workspace dicatat di sini. Susunannya mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/), dan nomor versinya mengikuti [Semantic Versioning](https://semver.org/lang/id/).
 
-## [0.2.0] - Belum dirilis
+## [0.2.0] - 2026-12-19
 
 ### Ditambahkan
 
@@ -41,5 +41,5 @@ Rilis pertama untuk Windows 10 dan 11.
 - Skills, prompt cepat, tugas terjadwal, ekspor obrolan, notifikasi Windows, dan backup terenkripsi.
 - VPN khusus jendela Muse lewat WireGuard atau proxy.
 
-[0.2.0]: https://github.com/ncholis/muse-workspace/compare/v0.1.0...main
+[0.2.0]: https://github.com/ncholis/muse-workspace/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/ncholis/muse-workspace/releases/tag/v0.1.0
