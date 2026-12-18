@@ -41,7 +41,7 @@ use std::{
 pub const PORT: u16 = 7878;
 const LOCAL_HOSTS: [&str; 2] = ["localhost:7878", "127.0.0.1:7878"];
 const COOKIE: &str = "mw";
-const CSP: &str = "default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+const CSP: &str = "default-src 'self'; connect-src 'self' https://raw.githubusercontent.com/ncholis/muse-workspace/main/produk.json; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 
 type Shared<E> = State<Arc<App<E>>>;
 pub type Outcome<T = Json<Value>> = Result<T, Failure>;
