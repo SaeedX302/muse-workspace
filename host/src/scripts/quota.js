@@ -65,6 +65,15 @@
     const auth = await fetch('/api/auth/check', { method: 'POST', credentials: 'include', cache: 'no-store' });
     if (auth.status === 401 || auth.status === 403) return { ok: true, loggedIn: false };
     if (!auth.ok) return { ok: false, error: `auth ${auth.status}` };
+    if (document.querySelector('[data-testid="native-auth-access-pane"]')) {
+      // Setelah Continue, sesi bisa sudah sah tetapi layar login tetap terkunci. Muat ulang sekali, setelah Muse diberi waktu pindah sendiri.
+      window.__mwSignedIn ||= Date.now();
+      if (Date.now() - window.__mwSignedIn > 8000 && !sessionStorage.getItem('__mwLoginReload')) {
+        sessionStorage.setItem('__mwLoginReload', '1');
+        location.replace('/');
+      }
+      return { ok: false, loggedIn: true, error: 'sesi sah, layar login belum berpindah' };
+    }
     let found = await scan();
     if (!found.action && found.preload) {
       await loadChunk(found.preload);

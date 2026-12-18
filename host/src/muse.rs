@@ -20,7 +20,8 @@ use std::{
 };
 use tauri::{
     webview::{cookie::time::OffsetDateTime, Cookie, NewWindowResponse},
-    AppHandle, Manager, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent,
+    AppHandle, Manager, PhysicalPosition, PhysicalSize, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
+    WindowEvent,
 };
 use tokio::{
     sync::{broadcast, oneshot, OwnedSemaphorePermit, Semaphore},
@@ -135,6 +136,8 @@ impl Drop for Mark {
     }
 }
 
+type Place = (PhysicalPosition<i32>, PhysicalSize<u32>);
+
 /// Satu jendela WebView2 per akun, masing-masing dengan folder sesi sendiri.
 pub struct MuseEngine {
     app: AppHandle,
@@ -144,6 +147,8 @@ pub struct MuseEngine {
     opening: tokio::sync::Mutex<()>,
     tunnel: Tunnel,
     network: Mutex<Routing>,
+    /// Letak jendela yang ditutup selagi terlihat, agar penggantinya muncul di tempat yang sama.
+    places: Mutex<HashMap<String, Place>>,
 }
 
 #[derive(Default)]
@@ -182,6 +187,7 @@ impl MuseEngine {
             opening: tokio::sync::Mutex::default(),
             tunnel,
             network: Mutex::default(),
+            places: Mutex::default(),
         }
     }
 
@@ -342,6 +348,11 @@ impl MuseEngine {
     async fn close(&self, id: &str) -> Result<(), EngineError> {
         self.slots.lock().remove(id);
         let Some(win) = self.app.get_webview_window(&label(id)) else { return Ok(()) };
+        if win.is_visible().unwrap_or(false) && !win.is_minimized().unwrap_or(true) {
+            if let (Ok(at), Ok(size)) = (win.outer_position(), win.inner_size()) {
+                self.places.lock().unwrap().insert(id.into(), (at, size));
+            }
+        }
         win.destroy().map_err(|_| EngineError::Timeout)?;
         for _ in 0..50 {
             if self.app.get_webview_window(&label(id)).is_none() {
@@ -389,6 +400,9 @@ impl MuseEngine {
             builder = builder.additional_browser_args(&net::browser_args(proxy));
         }
         let win = builder.build()?;
+        if let Some((at, size)) = self.places.lock().unwrap().remove(id) {
+            let _ = win.set_position(at).and_then(|()| win.set_size(size));
+        }
         let handle = win.clone();
         win.on_window_event(move |event| {
             if let WindowEvent::CloseRequested { api, .. } = event {
@@ -837,6 +851,24 @@ impl Engine for MuseEngine {
             }
         }
         self.network.lock().unwrap().direct = next;
+    }
+
+    async fn vpn_requests(&self) -> Vec<String> {
+        let ids: Vec<_> = {
+            let slots = self.slots.lock();
+            let network = self.network.lock().unwrap();
+            slots.keys().filter(|id| network.on && network.direct.contains(*id)).cloned().collect()
+        };
+        let mut asked = Vec::new();
+        for id in ids {
+            let Some(win) = self.app.get_webview_window(&label(&id)) else { continue };
+            if on_muse(&win)
+                && eval(&win, include_str!("scripts/waitlist.js")).await.is_ok_and(|v| v["clicked"] == true)
+            {
+                asked.push(id);
+            }
+        }
+        asked
     }
 
     async fn test_network(&self) -> Result<Exit, EngineError> {

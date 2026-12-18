@@ -69,3 +69,62 @@ test('panel kosong diterima hanya setelah selesai dimuat dan tanpa pencarian', (
     { '[data-testid="native-auth-access-pane"]': {} },
   ]) assert.equal(run('main_chat', { ...page, ...extra }).ok, false);
 });
+
+test('layar login yang macet dimuat ulang sekali, hanya bila sesinya sah', async () => {
+  const source = readFileSync(join(__dirname, '../src/scripts/quota.js'), 'utf8');
+  const saved = {};
+  let now = 1000;
+  let status = 401;
+  const moves = [];
+  const context = vm.createContext({
+    window: {}, location: { replace: (url) => moves.push(url) }, Date: { now: () => now },
+    sessionStorage: { getItem: (k) => saved[k] ?? null, setItem: (k, v) => { saved[k] = v; } },
+    document: { querySelector: () => ({}), querySelectorAll: () => { throw new Error('skrip kuota tidak boleh dimuat di layar login'); } },
+    fetch: async () => ({ status, ok: status === 200 }),
+  });
+  const read = async () => {
+    vm.runInContext(source, context);
+    await new Promise(setImmediate);
+    return JSON.parse(vm.runInContext(source, context));
+  };
+  assert.equal((await read()).loggedIn, false);
+  now += 60000;
+  status = 200;
+  assert.equal((await read()).loggedIn, true);
+  assert.deepEqual(moves, []);
+  now += 9000;
+  await read();
+  await read();
+  assert.deepEqual(moves, ['/']);
+});
+
+test('tombol Pakai VPN hanya ada di waiting list dan terbaca sekali', () => {
+  const source = readFileSync(join(__dirname, '../src/scripts/waitlist.js'), 'utf8');
+  let button = null;
+  let heading = 'Muse';
+  let chat = null;
+  const document = {
+    querySelector: () => chat, querySelectorAll: () => [{ textContent: heading }], getElementById: () => button,
+    createElement: () => ({ style: {}, remove: () => { button = null; } }), body: { append: (e) => { button = e; } },
+  };
+  const location = { pathname: '/' };
+  const context = vm.createContext({ document, location, window: {}, setTimeout: () => {} });
+  const clicked = () => JSON.parse(vm.runInContext(source, context)).clicked;
+  assert.equal(clicked(), false);
+  assert.equal(button, null);
+  heading = 'You’re on the waitlist';
+  chat = {};
+  clicked();
+  assert.equal(button, null);
+  chat = null;
+  assert.equal(clicked(), false);
+  button.onclick();
+  assert.equal(clicked(), true);
+  assert.equal(clicked(), false);
+  heading = 'Muse';
+  clicked();
+  assert.equal(button, null);
+  location.pathname = '/access/waitlist';
+  clicked();
+  assert.ok(button);
+});

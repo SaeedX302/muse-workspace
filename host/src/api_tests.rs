@@ -41,6 +41,9 @@ struct Fake {
     slow: AtomicBool,
     group_open: AtomicBool,
     pending: Mutex<Vec<(String, Alert)>>,
+    vpn_asked: Mutex<Vec<String>>,
+    vpn_ready: AtomicBool,
+    shown: Mutex<Vec<String>>,
     filled: Mutex<Vec<String>>,
     network: Mutex<AppliedNetwork>,
     toasts: Mutex<Vec<(String, String, String)>>,
@@ -125,7 +128,13 @@ impl Engine for Fake {
     async fn set_direct(&self, direct: Vec<String>) {
         self.network.lock().unwrap().1 = direct;
     }
+    async fn vpn_requests(&self) -> Vec<String> {
+        std::mem::take(&mut self.vpn_asked.lock().unwrap())
+    }
     async fn test_network(&self) -> Result<net::Exit, EngineError> {
+        if self.vpn_ready.load(Ordering::SeqCst) {
+            return Ok(net::Exit { ip: "203.0.113.5".into(), country: "US".into() });
+        }
         Err(EngineError::Network("negara_lain"))
     }
     async fn install_vpn(&self) -> Result<(), EngineError> {
@@ -159,7 +168,8 @@ impl Engine for Fake {
     async fn main_chat(&self, _: &str) -> Result<(), EngineError> {
         Ok(())
     }
-    async fn show_login(&self, _: &str) -> Result<(), EngineError> {
+    async fn show_login(&self, id: &str) -> Result<(), EngineError> {
+        self.shown.lock().unwrap().push(id.into());
         Ok(())
     }
     async fn remove(&self, _: &str) -> Result<(), EngineError> {
@@ -966,6 +976,25 @@ async fn vpn_settings_are_sealed_and_applied() {
     assert_eq!(put(off).await.status, 200);
     assert!(c.app.engine.network.lock().unwrap().0.is_none());
     assert_eq!(c.post("/api/network/test", json!({})).await.json()["error"], "negara_lain");
+}
+
+#[tokio::test]
+async fn waitlisted_account_moves_to_vpn_only_when_it_is_ready() {
+    let c = Client::new().await;
+    let new = c.post("/api/accounts", json!({ "alias": "Baru", "direct": true })).await.json();
+    let id = new["id"].as_str().unwrap().to_string();
+    let press = || c.app.engine.vpn_asked.lock().unwrap().push(id.clone());
+
+    press();
+    c.app.check_vpn_requests().await;
+    assert!(c.app.account(&id).unwrap().direct && c.app.engine.shown.lock().unwrap().is_empty());
+
+    c.app.engine.vpn_ready.store(true, Ordering::SeqCst);
+    press();
+    c.app.check_vpn_requests().await;
+    assert!(!c.app.account(&id).unwrap().direct);
+    assert!(c.app.engine.network.lock().unwrap().1.is_empty());
+    assert_eq!(*c.app.engine.shown.lock().unwrap(), std::slice::from_ref(&id));
 }
 
 #[tokio::test]

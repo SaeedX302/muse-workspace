@@ -179,6 +179,26 @@ impl<E: Engine> App<E> {
         }
     }
 
+    /// Memindahkan akun dari waiting list ke VPN. Bila VPN belum siap, akunnya dibiarkan di waiting list.
+    async fn check_vpn_requests(&self) {
+        for id in self.engine.vpn_requests().await {
+            if let Err(e) = self.engine.test_network().await {
+                eprintln!("VPN belum siap untuk akun di waiting list: {e:?}");
+                self.notify("VPN belum tersambung", "Buka Pengaturan, lalu Atur VPN.", &format!("akun={id}"));
+                continue;
+            }
+            let saved = self.update(|d| {
+                let a = d.accounts.iter_mut().find(|a| a.id == id).ok_or_else(Failure::not_found)?;
+                a.direct = false;
+                Ok(())
+            });
+            if saved.is_ok() {
+                self.apply_direct().await;
+                let _ = self.engine.show_login(&id).await;
+            }
+        }
+    }
+
     /// Tidak memberi tahu bila grupnya sedang dilihat.
     pub fn group_finished(&self, id: &str, name: &str, body: &str) {
         let seen = self.groups_seen.lock().unwrap().get(id).copied().unwrap_or(0);
@@ -1088,6 +1108,7 @@ pub async fn watch<E: Engine>(app: Arc<App<E>>) {
     loop {
         tokio::time::sleep(Duration::from_secs(3)).await;
         app.check_alerts().await;
+        app.check_vpn_requests().await;
     }
 }
 

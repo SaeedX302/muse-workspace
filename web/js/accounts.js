@@ -191,7 +191,7 @@ $('add-account').onclick = () => {
     title: 'Tambah akun', ok: 'Tambah dan login',
     body: [...alias.nodes, h('p', { className: 'meta', textContent: 'Login dilakukan di jendela Muse di laptop. Kata sandi Muse tidak pernah diketik di sini.' }),
       ...(state.network.enabled ? [h('label', { className: 'check' }, direct, ' Daftar tanpa VPN dulu'),
-        h('p', { className: 'meta', textContent: 'Muse akan melihat alamat internet laptop Anda yang sebenarnya. Setelah masuk waiting list, tekan ⋯ pada akun ini, lalu Pakai VPN.' })] : [])],
+        h('p', { className: 'meta', textContent: 'Muse akan melihat alamat internet laptop Anda yang sebenarnya. Setelah masuk waiting list, tekan Pakai VPN di jendela Muse.' })] : [])],
     submit: async () => {
       const a = await api('POST', '/accounts', { alias: alias.input.value, direct: direct.checked });
       state.accounts.push(a);
