@@ -2,12 +2,16 @@
 
 Semua perubahan penting Muse Workspace dicatat di sini. Susunannya mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/), dan nomor versinya mengikuti [Semantic Versioning](https://semver.org/lang/id/).
 
-## [Belum dirilis]
+## [0.3.0] - 2026-12-19
 
 ### Ditambahkan
 
 - **Jelajahi.** Tab **Skills** menampilkan prompt dan skill berbayar. Daftarnya diambil dari `produk.json` di GitHub saat aplikasi dibuka, dan pembeliannya berlangsung di Lynk. Produk baru ditandai api selama 14 hari, dan menu **Skills** ikut menyala sampai produknya dilihat.
 - **Saran update.** Aplikasi memeriksa rilis terbaru di GitHub dan menampilkan tautan unduhan bila versinya tertinggal. Pengunduhan dan pemasangan tetap dilakukan sendiri.
+
+### Diubah
+
+- Isi prompt cepat dan pesan tidak lagi dibatasi jumlah karakternya. Satu kiriman tetap paling besar sekitar 2 MB.
 
 ## [0.2.0] - 2026-12-19
 
@@ -48,5 +52,6 @@ Rilis pertama untuk Windows 10 dan 11.
 - Skills, prompt cepat, tugas terjadwal, ekspor obrolan, notifikasi Windows, dan backup terenkripsi.
 - VPN khusus jendela Muse lewat WireGuard atau proxy.
 
+[0.3.0]: https://github.com/ncholis/muse-workspace/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/ncholis/muse-workspace/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/ncholis/muse-workspace/releases/tag/v0.1.0
