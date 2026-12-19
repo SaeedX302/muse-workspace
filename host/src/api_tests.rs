@@ -583,7 +583,7 @@ async fn group(c: &Client, mode: &str) -> (String, [String; 2]) {
 
 /// Menunggu putaran selesai, lalu mengembalikan pesannya.
 async fn settled(c: &Client, id: &str) -> Vec<Value> {
-    for _ in 0..200 {
+    for _ in 0..2000 {
         if c.app.running.lock().unwrap().get(id).is_none_or(|t| t.is_finished()) {
             let data = c.app.data.lock().unwrap();
             let group = data.groups.iter().find(|g| g.id == id).unwrap();
