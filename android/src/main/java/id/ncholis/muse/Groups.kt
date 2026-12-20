@@ -27,6 +27,25 @@ fun groupPrompt(question: String, answers: List<String>, review: Boolean): Strin
     }
 }
 
+internal suspend fun <T> runGroup(mode: Mode, members: List<T>, question: String,
+    turn: suspend (T, String) -> String?): Boolean = coroutineScope {
+    require(members.size in 2..3 && members.distinct().size == members.size)
+    if (mode == Mode.Estafet) {
+        var prior = emptyList<String>()
+        for (member in members) {
+            ensureActive()
+            val answer = turn(member, groupPrompt(question, prior, false)) ?: return@coroutineScope false
+            prior = listOf(answer)
+        }
+        true
+    } else {
+        val answers = members.map { async { turn(it, question) } }.awaitAll().filterNotNull()
+        ensureActive()
+        answers.size == members.size && (mode != Mode.Tinjau ||
+            turn(members.first(), groupPrompt(question, answers, true)) != null)
+    }
+}
+
 private data class Group(val id: String, val name: String, val members: List<String>)
 private data class Result(val label: String, val text: String, val ok: Boolean = true)
 
@@ -168,18 +187,9 @@ private fun ColumnScope.GroupRoom(group: Group, accounts: List<Account>, prefs: 
                         results.add(Result(a.name, answer ?: failure, answer != null))
                         return answer
                     }
-                    if (mode == Mode.Estafet) {
-                        var prior = emptyList<String>()
-                        for (a in members) {
-                            val answer = turn(a, groupPrompt(question, prior, false)) ?: break
-                            prior = listOf(answer)
-                        }
-                    } else {
-                        val answers = members.map { async { turn(it, question) } }.awaitAll().filterNotNull()
-                        if (mode == Mode.Tinjau && answers.size == members.size)
-                            turn(members.first(), groupPrompt(question, answers, true))
-                    }
-                    alert(context, "Putaran grup selesai. Periksa hasil di Muse Workspace.")
+                    val complete = runGroup(mode, members, question, ::turn)
+                    alert(context, if (complete) "Putaran grup selesai. Periksa hasil di Muse Workspace."
+                        else "Sebagian jawaban grup belum tersedia. Periksa anggota di Muse Workspace.")
                 } catch (e: CancellationException) {
                     results.add(Result("Dihentikan", "Permintaan yang sudah terkirim dapat tetap berjalan di Muse.", false))
                     throw e

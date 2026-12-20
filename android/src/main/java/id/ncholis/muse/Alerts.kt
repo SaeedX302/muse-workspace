@@ -37,6 +37,18 @@ fun AlertsSetting(prefs: SharedPreferences) {
     val manager = context.getSystemService(NotificationManager::class.java)
     var enabled by remember { mutableStateOf(prefs.getBoolean("alerts", false) && manager.areNotificationsEnabled()) }
     var blocked by remember { mutableStateOf(false) }
+    DisposableEffect(context) {
+        val lifecycle = (context as MainActivity).lifecycle
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                val allowed = manager.areNotificationsEnabled()
+                enabled = allowed && prefs.getBoolean("alerts", false)
+                if (allowed) blocked = false
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
     fun save(on: Boolean) {
         enabled = on && manager.areNotificationsEnabled()
         blocked = on && !enabled

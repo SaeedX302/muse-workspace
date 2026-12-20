@@ -2,6 +2,12 @@
 
 Semua perubahan penting Muse Workspace dicatat di sini. Susunannya mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/), dan nomor versinya mengikuti [Semantic Versioning](https://semver.org/lang/id/).
 
+## Android 0.1.0-beta02 - 2026-12-20
+
+- Ketuk akun untuk membuka chat, ganti akun dari judul chat dan kembali ke daftar tanpa kehilangan filter.
+- Impor WireGuard khusus Muse dengan konfirmasi Android dan jeda akses jika jalur gagal. Fitur ini masih eksperimental.
+- Notifikasi hasil grup membedakan putaran lengkap dan jawaban yang belum tersedia.
+
 ## Android 0.1.0-beta01 - 2026-12-20
 
 - Kartu Premium mengikuti warna dan ilustrasi api di web selama 14 hari pertama.

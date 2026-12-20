@@ -26,6 +26,8 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.runtime.*
@@ -45,6 +47,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val prefs = getSharedPreferences("workspace", MODE_PRIVATE)
+        MuseVpn.init(applicationContext, prefs)
         setContent {
             var dark by remember { mutableStateOf(prefs.getBoolean("dark", true)) }
             val colors = if (dark) darkColorScheme(
@@ -82,7 +85,12 @@ private fun ColumnScope.Workspace(prefs: SharedPreferences, dark: Boolean, toggl
     var adding by rememberSaveable { mutableStateOf(false) }
     var chat by rememberSaveable { mutableStateOf(false) }
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    val holder = rememberSaveableStateHolder()
     val current = active
+    if (MuseVpn.blocked && current != null) {
+        LaunchedEffect(Unit) { active = null; tab = 5 }
+        return
+    }
     if (current != null) {
         key(current) {
             Room(current, prefs, chat, { target ->
@@ -93,10 +101,13 @@ private fun ColumnScope.Workspace(prefs: SharedPreferences, dark: Boolean, toggl
         }
         return
     }
-    Dashboard(ids, prefs, multi, dark, toggle, tab, { tab = it }, { revision++ }, { adding = true }) { id, text ->
-        prefs.edit().putString("last", id).apply()
-        chat = text
-        active = id
+    val column = this
+    holder.SaveableStateProvider("dashboard") {
+        column.Dashboard(ids, prefs, multi, dark, toggle, tab, { tab = it }, { revision++ }, { adding = true }) { id, text ->
+            prefs.edit().putString("last", id).apply()
+            chat = text
+            active = id
+        }
     }
     if (adding) {
         var name by rememberSaveable { mutableStateOf("") }
@@ -105,7 +116,7 @@ private fun ColumnScope.Workspace(prefs: SharedPreferences, dark: Boolean, toggl
         fun create() {
             if (!valid) return
             val id = if (multi) UUID.randomUUID().toString() else "default"
-            prefs.edit().putString(id, name.trim()).putStringSet("ids", ids.toSet() + id).apply()
+            prefs.edit().putString(id, name.trim()).putString("last", id).putStringSet("ids", ids.toSet() + id).apply()
             adding = false
             chat = false
             active = id
@@ -142,6 +153,29 @@ private fun ColumnScope.Room(id: String, prefs: SharedPreferences, chat: Boolean
     val busy = session.sending || session.switching
     val entries = remember { prefs.entries() }
     var transferring by remember { mutableStateOf(false) }
+    var choosing by remember { mutableStateOf(false) }
+    val accounts = remember {
+        prefs.getStringSet("ids", emptySet()).orEmpty().filter { it == "default" || profilesAvailable() }
+            .map { prefs.account(it) }.sortedBy { it.name.lowercase() }.sortedByDescending { it.pinned }
+    }
+    if (choosing) AlertDialog({ choosing = false }, title = { Text("Pilih akun chat") },
+        text = {
+            LazyColumn(Modifier.heightIn(max = 360.dp)) {
+                items(accounts, key = { it.id }) { account ->
+                    Row(Modifier.fillMaxWidth().clickable {
+                        choosing = false
+                        if (account.id != id) switch(account.id)
+                    }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        AccountAvatar(account)
+                        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                            Text(account.name, style = MaterialTheme.typography.titleMedium)
+                            Text(if (account.id == id) quota else account.quota, style = MaterialTheme.typography.bodySmall)
+                        }
+                        if (account.id == id) Text("Aktif", color = MaterialTheme.colorScheme.primary)
+                    }
+                }
+            }
+        }, confirmButton = { TextButton({ choosing = false }) { Text("Tutup") } })
     val updateDraft: (String) -> Unit = remember(id, thread) {
         { value ->
             draft = value
@@ -168,26 +202,36 @@ private fun ColumnScope.Room(id: String, prefs: SharedPreferences, chat: Boolean
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = close, enabled = !busy) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Kembali ke akun") }
-            Column(Modifier.weight(1f).padding(horizontal = 6.dp)) {
-                Text(prefs.getString(id, "").orEmpty(), style = type.titleMedium,
-                    fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Column(Modifier.weight(1f).clickable(enabled = accounts.size > 1 && !busy) { choosing = true }
+                .padding(horizontal = 6.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(prefs.getString(id, "").orEmpty(), Modifier.weight(1f, fill = false), style = type.titleMedium,
+                        fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (accounts.size > 1) Icon(Icons.Default.ArrowDropDown, "Ganti akun chat")
+                }
                 Text(when {
                     session.switching -> "Membuka obrolan…"
                     session.sending -> "Memproses…"
                     session.loading -> "Menghubungkan…"
                     session.needsLogin -> "Masuk ke Muse"
-                    session.status == "Terhubung" -> quota
+                    session.status == "Terhubung" -> quota + if (MuseVpn.active) " · VPN" else ""
                     else -> session.status
                 }, style = type.bodySmall, color = colors.onSurfaceVariant)
             }
-            if (!session.original || session.ready || session.messages.isNotEmpty()) {
-                TextButton({ session.original = !session.original }, enabled = !busy) {
-                    Text(if (session.original) "Buka chat" else "Lihat Muse")
+            if (session.original && (session.ready || session.messages.isNotEmpty())) {
+                TextButton({ session.original = false }, enabled = !busy) { Text("Buka chat") }
+            } else if (!session.original) {
+                IconButton({ scope.launch { session.switchChat(true) } }, enabled = !busy && session.ready) {
+                    Icon(Icons.Default.Add, "Obrolan baru")
                 }
             }
             Box {
                 IconButton({ menu = true }, enabled = !busy) { Icon(Icons.Default.MoreVert, "Menu obrolan") }
                 DropdownMenu(menu, { menu = false }) {
+                    if (!session.original) DropdownMenuItem({ Text("Lihat halaman Muse") }, {
+                        menu = false
+                        session.original = true
+                    })
                     if (!session.needsLogin && (session.ready || session.messages.isNotEmpty())) {
                         DropdownMenuItem({ Text("Ekspor ${session.messages.size} pesan ke Markdown") }, {
                             menu = false

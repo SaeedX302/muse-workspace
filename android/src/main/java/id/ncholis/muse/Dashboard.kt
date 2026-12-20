@@ -56,16 +56,18 @@ fun ColumnScope.Dashboard(ids: List<String>, prefs: SharedPreferences, multi: Bo
     var query by rememberSaveable { mutableStateOf("") }
     var filter by rememberSaveable { mutableIntStateOf(0) }
     var sorted by rememberSaveable { mutableStateOf(false) }
-    var expanded by rememberSaveable { mutableStateOf(prefs.getString("last", null)) }
+    var expanded by rememberSaveable { mutableStateOf<String?>(null) }
     var revision by remember { mutableIntStateOf(0) }
     val all = remember(ids, revision) { ids.map { prefs.account(it) } }
     val usable = all.filter { multi || it.id == "default" }
     val best = bestAccount(usable)
-    val last = usable.find { it.id == prefs.getString("last", null) && !it.login } ?: best ?: usable.firstOrNull()
+    val last = usable.find { it.id == prefs.getString("last", null) } ?: best ?: usable.firstOrNull()
     val accent = if (dark) Color(0xFFFF945F) else Color(0xFFAE400E)
     var queue by remember { mutableStateOf(emptyList<String>()) }
     var failed by remember { mutableIntStateOf(0) }
-    val updating = queue.firstOrNull()
+    val blocked = MuseVpn.blocked
+    LaunchedEffect(blocked) { if (blocked) queue = emptyList() }
+    val updating = queue.firstOrNull()?.takeUnless { blocked }
     if (updating != null) key(updating) {
         RefreshAccount(updating, prefs) { success ->
             if (!success) failed++
@@ -106,7 +108,12 @@ fun ColumnScope.Dashboard(ids: List<String>, prefs: SharedPreferences, multi: Bo
         }
     }
     val connected = usable.filter { it.percent != null }
-    if (tab == 2) {
+    if (blocked && tab in listOf(2, 4)) {
+        Column(Modifier.weight(1f).padding(20.dp)) {
+            Text("Sambungkan VPN untuk membuka Muse.", style = t.titleMedium)
+            TextButton({ showTab(5) }) { Text("Atur VPN") }
+        }
+    } else if (tab == 2) {
         Groups(prefs, connected)
     } else if (tab == 3) {
         Skills(prefs)
@@ -119,6 +126,8 @@ fun ColumnScope.Dashboard(ids: List<String>, prefs: SharedPreferences, multi: Bo
                 Text("Tema gelap", Modifier.weight(1f))
                 Switch(dark, { toggle() })
             }
+            HorizontalDivider()
+            VpnSettings()
             HorizontalDivider()
             AlertsSetting(prefs)
             HorizontalDivider()
@@ -134,7 +143,7 @@ fun ColumnScope.Dashboard(ids: List<String>, prefs: SharedPreferences, multi: Bo
         Row(Modifier.padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Akun", style = t.titleLarge, fontWeight = FontWeight.Bold)
             Text("  " + ids.size, Modifier.weight(1f), color = c.onSurfaceVariant)
-            if (usable.isNotEmpty()) IconButton(onClick = {
+            if (!blocked && usable.isNotEmpty()) IconButton(onClick = {
                 if (queue.isEmpty()) {
                     failed = 0
                     queue = usable.map { it.id }
@@ -143,7 +152,7 @@ fun ColumnScope.Dashboard(ids: List<String>, prefs: SharedPreferences, multi: Bo
                 if (updating == null) Icon(Icons.Default.Refresh, "Perbarui semua kuota")
                 else Icon(Icons.Default.Close, "Hentikan pembaruan")
             }
-            if (multi || ids.isEmpty()) Button(add, shape = RoundedCornerShape(9.dp),
+            if (multi || ids.isEmpty()) Button({ if (blocked) showTab(5) else add() }, shape = RoundedCornerShape(9.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF205F50), contentColor = Color.White),
                 contentPadding = PaddingValues(horizontal = 14.dp)) {
                 Icon(Icons.Default.Add, null, Modifier.size(20.dp))
@@ -163,8 +172,12 @@ fun ColumnScope.Dashboard(ids: List<String>, prefs: SharedPreferences, multi: Bo
             }
         }.sortedByDescending { if (sorted) it.percent ?: -1 else if (it.pinned) 1 else 0 }
         val state = rememberLazyListState()
+        val recent = prefs.getString("last", null)
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), state, contentPadding = PaddingValues(10.dp, 8.dp)) {
-            if (ids.isNotEmpty()) item {
+            if (blocked) item {
+                TextButton({ showTab(5) }) { Text("VPN terputus · Atur koneksi", color = c.error) }
+            }
+            if (ids.size > 1 || query.isNotEmpty() || filter != 0) item {
                 OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 8.dp),
                     singleLine = true, shape = RoundedCornerShape(10.dp),
                     colors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = c.surface, unfocusedBorderColor = c.outlineVariant),
@@ -195,9 +208,9 @@ fun ColumnScope.Dashboard(ids: List<String>, prefs: SharedPreferences, multi: Bo
                     Modifier.padding(16.dp), color = c.onSurfaceVariant)
             }
             items(visible, key = { it.id }) { a ->
-                AccountRow(a, expanded == a.id, a in usable, updating == a.id, accent,
+                AccountRow(a, expanded == a.id, a in usable, updating == a.id, accent, recent == a.id,
                     { expanded = if (expanded == a.id) null else a.id },
-                    { queue = emptyList(); open(a.id, false) },
+                    { queue = emptyList(); if (blocked) showTab(5) else open(a.id, true) },
                     { name, tags, pinned ->
                         prefs.edit().putString(a.id, name).putString("tags-"+a.id, tags)
                             .putBoolean("pin-"+a.id, pinned).apply()
@@ -206,11 +219,17 @@ fun ColumnScope.Dashboard(ids: List<String>, prefs: SharedPreferences, multi: Bo
             }
         }
         HorizontalDivider(Modifier.padding(horizontal = 18.dp))
-        OutlinedButton({ best?.let { queue = emptyList(); open(it.id, true) } },
-            Modifier.padding(18.dp, 6.dp), enabled = best != null && updating == null,
-            shape = RoundedCornerShape(9.dp), border = BorderStroke(1.dp, c.outlineVariant)) {
-            Text("ϟ  ", color = accent, style = t.titleLarge)
-            Text("Pakai akun terbaik", color = if (best != null) c.onSurface else c.onSurfaceVariant)
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            if (best != null && usable.size > 1) OutlinedButton({ queue = emptyList(); if (blocked) showTab(5) else open(best.id, true) },
+                Modifier.weight(1f, fill = false), enabled = updating == null,
+                shape = RoundedCornerShape(9.dp), border = BorderStroke(1.dp, c.outlineVariant)) {
+                Text("ϟ  ", color = accent, style = t.titleLarge)
+                Text("Akun terbaik", color = c.onSurface)
+            } else Spacer(Modifier.weight(1f))
+            TextButton({ showTab(5) }) {
+                Text(MuseVpn.label, color = if (blocked) c.error else c.primary)
+            }
         }
     }
     Surface {
@@ -220,7 +239,7 @@ fun ColumnScope.Dashboard(ids: List<String>, prefs: SharedPreferences, multi: Bo
                 Column(Modifier.weight(1f).clickable(enabled = i != 1 || last != null) {
                     if (i == 1 && last != null) {
                         queue = emptyList()
-                        open(last.id, true)
+                        if (blocked) showTab(5) else open(last.id, true)
                     } else {
                         queue = emptyList()
                         showTab(i)
@@ -251,8 +270,25 @@ private fun RefreshAccount(id: String, prefs: SharedPreferences, done: (Boolean)
 }
 
 @Composable
+fun AccountAvatar(a: Account) {
+    val c = MaterialTheme.colorScheme
+    val t = MaterialTheme.typography
+    val percent = a.percent
+    val palette = listOf(0xFFD5E8ED, 0xFFCDE6DA, 0xFFF7DCC6, 0xFFEED8E1, 0xFFF9E9BE)
+    Box {
+        Box(Modifier.size(42.dp).background(Color(palette[Math.floorMod(a.id.hashCode(), palette.size)]),
+            RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+            Text(a.name.split(Regex("\\s+")).take(2).joinToString("") { it.take(1) }.uppercase(),
+                color = Color(0xFF24423C), style = t.labelLarge, fontWeight = FontWeight.Bold)
+        }
+        if (percent != null) Box(Modifier.align(Alignment.BottomEnd).size(11.dp)
+            .background(Color(0xFF21A47E), CircleShape).border(2.dp, c.background, CircleShape))
+    }
+}
+
+@Composable
 private fun AccountRow(a: Account, expanded: Boolean, enabled: Boolean, updating: Boolean,
-    accent: Color, expand: () -> Unit, open: () -> Unit,
+    accent: Color, recent: Boolean, expand: () -> Unit, open: () -> Unit,
     save: (String, String, Boolean) -> Unit, all: List<Account>) {
     val c = MaterialTheme.colorScheme
     val t = MaterialTheme.typography
@@ -260,34 +296,27 @@ private fun AccountRow(a: Account, expanded: Boolean, enabled: Boolean, updating
     var edit by remember { mutableStateOf(false) }
     val percent = a.percent
     val ink = if (percent != null && percent < 20) accent else c.primary
-    val palette = listOf(0xFFD5E8ED, 0xFFCDE6DA, 0xFFF7DCC6, 0xFFEED8E1, 0xFFF9E9BE)
     Column(Modifier.fillMaxWidth().padding(vertical = 2.dp).background(
-        if (expanded) c.primaryContainer else Color.Transparent, RoundedCornerShape(12.dp))) {
+        if (recent || expanded || all.size == 1) c.primaryContainer else c.surface, RoundedCornerShape(12.dp))) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f).clickable(enabled, onClick = open).padding(start = 12.dp, top = 16.dp, bottom = 16.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                Box {
-                    Box(Modifier.size(42.dp).background(Color(palette[Math.floorMod(a.id.hashCode(), palette.size)]),
-                        RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
-                        Text(a.name.split(Regex("\\s+")).take(2).joinToString("") { it.take(1) }.uppercase(),
-                            color = Color(0xFF24423C), style = t.labelLarge, fontWeight = FontWeight.Bold)
-                    }
-                    if (percent != null) Box(Modifier.align(Alignment.BottomEnd).size(11.dp)
-                        .background(Color(0xFF21A47E), CircleShape).border(2.dp, c.background, CircleShape))
-                }
+                AccountAvatar(a)
                 Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
                     Text(a.name, style = t.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(when {
                         !enabled -> "Perbarui WebView"
                         updating -> "Memperbarui…"
                         a.login -> "Masuk ke Muse"
+                        percent != null && all.size == 1 -> a.tags.ifBlank { "Terhubung" }
+                        recent && percent != null -> "Lanjut chat"
                         a.pinned -> "Disematkan"
                         a.tags.isNotBlank() -> a.tags
                         percent != null -> "Terhubung"
                         else -> a.quota
                     }, style = t.bodySmall, color = c.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                if (percent != null) Column(horizontalAlignment = Alignment.End) {
+                if (percent != null) Column(Modifier.clickable(onClickLabel = "Detail kuota", onClick = expand).padding(vertical = 9.dp), horizontalAlignment = Alignment.End) {
                     Text(if (a.quota == "Tanpa batas") "∞" else "$percent%", style = t.titleMedium,
                         color = ink, fontWeight = FontWeight.Bold)
                     Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -307,6 +336,13 @@ private fun AccountRow(a: Account, expanded: Boolean, enabled: Boolean, updating
                         { menu = false; save(a.name, a.tags, !a.pinned) })
                     DropdownMenuItem({ Text("Ubah nama dan tag") }, { menu = false; edit = true })
                 }
+            }
+        }
+        if (all.size == 1 && !expanded && percent != null) {
+            Row(Modifier.fillMaxWidth().padding(start = 62.dp, end = 12.dp, bottom = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                TextButton(expand) { Text("Detail kuota") }
+                Button(open, enabled = enabled, shape = RoundedCornerShape(10.dp)) { Text("Buka chat") }
             }
         }
         if (expanded) Column(Modifier.padding(start = 64.dp, end = 14.dp, bottom = 14.dp)) {

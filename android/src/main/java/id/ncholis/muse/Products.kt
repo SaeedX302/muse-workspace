@@ -54,7 +54,8 @@ fun Products() {
     }
     var retry by remember { mutableIntStateOf(0) }
     var offline by remember { mutableStateOf(false) }
-    LaunchedEffect(retry) {
+    LaunchedEffect(retry, MuseVpn.blocked) {
+        if (!MuseVpn.allowed()) return@LaunchedEffect
         val age = System.currentTimeMillis() - cache.getLong("at", 0)
         if (retry == 0 && age in 0L until 21600000L) return@LaunchedEffect
         offline = false

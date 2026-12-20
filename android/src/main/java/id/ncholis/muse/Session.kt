@@ -27,7 +27,7 @@ class Session(private val context: Context, private val profile: String, private
     var status by mutableStateOf("Menghubungkan…")
     var ready by mutableStateOf(false)
     var sending by mutableStateOf(false)
-    var original by mutableStateOf(true)
+    var original by mutableStateOf(!openChat)
     var error by mutableStateOf("")
     var loading by mutableStateOf(true)
     var needsLogin by mutableStateOf(false)
@@ -71,7 +71,7 @@ class Session(private val context: Context, private val profile: String, private
                 messages = emptyList()
                 status = "Memuat…"
                 error = ""
-                if (!allowed(url)) {
+                if (!MuseVpn.allowed() || !allowed(url)) {
                     view.stopLoading()
                     error = "Alamat tidak diizinkan."
                 }
@@ -92,12 +92,18 @@ class Session(private val context: Context, private val profile: String, private
                 }
             }
         }
-        doOnLayout { loadUrl("https://muse.ai/") }
+        doOnLayout {
+            if (MuseVpn.allowed()) loadUrl("https://muse.ai/")
+            else {
+                loading = false
+                error = "Akses Muse dijeda. Periksa VPN."
+            }
+        }
     }
 
     // Periksa lagi di dokumen tujuan jika navigasi terjadi saat perintah mengantre.
     private suspend fun runScript(js: String): JSONObject? {
-        if (!loaded || !allowed(page.url, true)) return null
+        if (!loaded || !MuseVpn.allowed() || !allowed(page.url, true)) return null
         val start = generation
         val value = withTimeoutOrNull(5000) {
             suspendCancellableCoroutine<String?> { c ->
@@ -118,6 +124,7 @@ class Session(private val context: Context, private val profile: String, private
         var seenApproval = false
         var lastPage = -1
         var nextQuota = 0L
+        val started = android.os.SystemClock.elapsedRealtime()
         val read = if (onlyQuota) "" else script("read_chat").replace("__LIMIT__", "80")
         while (true) {
             delay(if (ready && !sending && !watching && notify && !onlyQuota) 3000L else 1500L)
@@ -131,6 +138,7 @@ class Session(private val context: Context, private val profile: String, private
             val chat = if (onlyQuota) null else runScript(read)
             if (generation != lastPage || switching) continue
             needsLogin = chat?.optBoolean("loggedIn", true) == false
+            if (openChat && !ready && android.os.SystemClock.elapsedRealtime() - started > 12000) original = true
             if (needsLogin) {
                 openChat = false
                 original = true

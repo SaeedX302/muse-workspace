@@ -4,6 +4,42 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PolicyTest {
+    @Test fun grupDenganTigaAkun() = kotlinx.coroutines.runBlocking {
+        val members = listOf("A", "B", "C")
+        for (mode in Mode.entries) {
+            val calls = mutableListOf<Pair<String, String>>()
+            assertTrue(runGroup(mode, members, "Tanya") { id, prompt ->
+                calls.add(id to prompt)
+                "Hasil $id"
+            })
+            assertEquals(if (mode == Mode.Tinjau) members + "A" else members, calls.map { it.first })
+            when (mode) {
+                Mode.Serentak -> assertTrue(calls.all { it.second == "Tanya" })
+                Mode.Estafet -> assertTrue(calls.last().second.contains("Hasil B"))
+                Mode.Tinjau -> assertTrue(members.all { calls.last().second.contains("Hasil $it") })
+            }
+        }
+    }
+
+    @Test fun grupGagalTidakMeneruskanJawaban() = kotlinx.coroutines.runBlocking {
+        for (mode in Mode.entries) {
+            val calls = mutableListOf<Int>()
+            assertFalse(runGroup(mode, listOf(1, 2, 3), "Tanya") { id, _ ->
+                calls.add(id)
+                if (id == 2) null else "Jawaban"
+            })
+            assertEquals(if (mode == Mode.Estafet) listOf(1, 2) else listOf(1, 2, 3), calls)
+        }
+    }
+
+    @Test fun drafTerpisahAntarAkunDanObrolan() {
+        val drafts = Drafts()
+        drafts.write("A", "1", "Draf")
+        assertEquals("", drafts.read("B", "1"))
+        assertEquals("", drafts.read("A", "2"))
+        assertEquals("Draf", drafts.read("A", "1"))
+    }
+
     @Test fun eksporTidakMemotongDaftar() {
         val rows = List(190) { "Muse" to "Contoh $it" }
         val result = markdown(rows)
