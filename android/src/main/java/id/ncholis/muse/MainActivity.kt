@@ -47,6 +47,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val prefs = getSharedPreferences("workspace", MODE_PRIVATE)
+        prefs.cleanRemovedProfiles()
         MuseVpn.init(applicationContext, prefs)
         setContent {
             var dark by remember { mutableStateOf(prefs.getBoolean("dark", true)) }
@@ -142,7 +143,7 @@ private fun ColumnScope.Room(id: String, prefs: SharedPreferences, chat: Boolean
     val session = remember {
         Session(context, id, chat) {
             quota = it
-            prefs.edit().putString("quota-$id", it).putLong("time-$id", System.currentTimeMillis()).apply()
+            prefs.recordQuota(id, it)
         }
     }
     val scope = rememberCoroutineScope()

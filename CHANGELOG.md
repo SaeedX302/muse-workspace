@@ -2,6 +2,12 @@
 
 Semua perubahan penting Muse Workspace dicatat di sini. Susunannya mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/), dan nomor versinya mengikuti [Semantic Versioning](https://semver.org/lang/id/).
 
+## Android 0.1.0-beta03 - 2026-12-20
+
+- Daftar akun menampilkan sepuluh kotak kuota, termasuk saat data belum tersedia. Ketuk indikator untuk melihat rincian dan memperbarui satu akun.
+- Filter aktif menampilkan jumlah hasil dan tombol untuk kembali ke semua akun.
+- Menu akun dapat menghapus profil dari HP setelah konfirmasi. Dialog menampilkan grup yang terdampak.
+
 ## Android 0.1.0-beta02 - 2026-12-20
 
 - Ketuk akun untuk membuka chat, ganti akun dari judul chat dan kembali ke daftar tanpa kehilangan filter.

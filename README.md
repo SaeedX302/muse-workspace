@@ -31,7 +31,7 @@ Pilih **Windows** untuk menggabungkan [Muse](https://muse.ai) dengan AI lain di 
 | Unduhan | Versi | Persyaratan |
 | --- | --- | --- |
 | [Installer Windows (.exe)](https://github.com/ncholis/muse-workspace/releases/download/v0.3.0/muse-workspace_0.3.0_x64-setup.exe) | [0.3.0](https://github.com/ncholis/muse-workspace/releases/tag/v0.3.0) | Windows 10 atau 11 x64, WebView2 |
-| [Aplikasi Android (.apk)](https://github.com/ncholis/muse-workspace/releases/download/android-v0.1.0-beta02/MuseWorkspace-beta.apk) | [0.1.0-beta02](https://github.com/ncholis/muse-workspace/releases/tag/android-v0.1.0-beta02) | Android 9 ke atas, Android System WebView |
+| [Aplikasi Android (.apk)](https://github.com/ncholis/muse-workspace/releases/download/android-v0.1.0-beta03/MuseWorkspace-beta.apk) | [0.1.0-beta03](https://github.com/ncholis/muse-workspace/releases/tag/android-v0.1.0-beta03) | Android 9 ke atas, Android System WebView |
 
 **Ingin memakai sesi laptop di HP?** Gunakan [browser HP lewat Tailscale](#akses-dari-hp) dan biarkan laptop menyala. APK menyimpan sesi sendiri. Akun, prompt, dan skill tidak otomatis tersinkron antarperangkat.
 
@@ -124,7 +124,7 @@ Di browser yang sudah terhubung, buka [localhost:7878](http://localhost:7878). G
 
 ## Android mandiri
 
-[Unduh APK Android 0.1.0-beta02](https://github.com/ncholis/muse-workspace/releases/download/android-v0.1.0-beta02/MuseWorkspace-beta.apk) · [Catatan rilis dan SHA-256](https://github.com/ncholis/muse-workspace/releases/tag/android-v0.1.0-beta02)
+[Unduh APK Android 0.1.0-beta03](https://github.com/ncholis/muse-workspace/releases/download/android-v0.1.0-beta03/MuseWorkspace-beta.apk) · [Catatan rilis dan SHA-256](https://github.com/ncholis/muse-workspace/releases/tag/android-v0.1.0-beta03)
 
 Versi beta untuk Android 9 atau lebih baru ini terhubung langsung ke Muse tanpa laptop atau Tailscale. Daftar akun, kuota, dan chat teks menggunakan Kotlin dan Jetpack Compose. Login dan halaman Muse berjalan di Android System WebView. Gunakan versi WebView terbaru. Login penyedia tertentu bisa menolak browser tertanam.
 
@@ -139,8 +139,12 @@ Untuk membuat APK uji dari root repositori di Windows, siapkan JDK 17 atau 21, A
 1. Pasang `android/build/outputs/apk/beta/MuseWorkspace-beta.apk` di HP uji.
 2. Pilih **Tambah**, beri nama lokal, lalu masuk di halaman Muse. Pilih obrolan yang diinginkan.
 3. Ketuk baris akun untuk membuka chat teks. Tab **Chat** membuka akun terakhir. Jika ada beberapa akun, ketuk nama di atas chat untuk berpindah tanpa menyalin pesan. Untuk membawa konteks, gunakan **⋮ → Lanjut di akun lain**.
-4. Ketuk persentase untuk melihat detail kuota. Menu akun memuat sematan, nama, dan tag. Pencarian dan filter muncul jika ada beberapa akun. **Akun terbaik** memakai kuota terakhir. Penambahan akun kedua memerlukan dukungan profil terpisah di WebView.
+4. Ketuk deretan kotak di sebelah nama untuk melihat detail kuota. Pilih **⋮ → Perbarui kuota** untuk satu akun atau tekan tombol pembaruan di atas daftar untuk semua akun. Pencarian dan filter muncul jika ada beberapa akun. Penambahan akun kedua memerlukan dukungan profil terpisah di WebView.
 5. Ketuk **+** di bagian atas chat untuk obrolan baru. Menu **⋮ → Lihat halaman Muse** membuka media, riwayat obrolan dan permintaan izin. Ketuk **Buka chat** untuk kembali. Mode teks membaca hingga 80 pesan terakhir yang dimuat.
+
+**Membaca sisa kuota.** Sepuluh kotak mewakili 100% kuota paket. Angka **0%** berarti kuota habis, **—** berarti data belum tersedia, dan **∞** berarti tanpa batas. Muse memberikan persentase pemakaian. Jumlah token persis tidak ditampilkan. Jika pembaruan gagal, **Kuota terakhir** menandai data lama dan **Akun terbaik** melewati akun itu. Ketuk **Tampilkan semua** untuk menghapus filter dan pencarian.
+
+**Menghapus akun dari HP.** Pilih **⋮ → Hapus akun**, periksa grup yang terdampak, lalu pilih **Hapus dari HP**. Tindakan ini menghapus profil lokal, sesi login dan draf akun tersebut. Grup yang tersisa kurang dari dua anggota ikut dihapus. Akun dan percakapan di layanan Muse tetap ada.
 
 Untuk melampirkan foto atau dokumen, ketuk **+** di samping kolom pesan, lalu **Pilih berkas**. Pilih berkas di Android, lalu periksa lampiran dan teks di halaman Muse sebelum mengirim. Muse dapat mulai mengunggah berkas saat dipilih.
 

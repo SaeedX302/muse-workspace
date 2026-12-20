@@ -29,14 +29,14 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 data class Account(val id: String, val name: String, val tags: String, val pinned: Boolean,
-                   val quota: String, val extra: Int, val reset: String, val time: Long) {
+                   val quota: String, val extra: Int, val reset: String, val time: Long, val stale: Boolean = false) {
     val percent = if (quota == "Tanpa batas") 100 else quota.removePrefix("Sisa ").removeSuffix("%")
         .toIntOrNull()?.takeIf { it in 0..100 }
     val login = quota == "Perlu masuk"
 }
 
 fun bestAccount(accounts: List<Account>): Account? {
-    val known = accounts.filter { it.percent != null }
+    val known = accounts.filter { it.percent != null && !it.stale }
     return known.filter { it.percent!! > 0 }.maxByOrNull { it.percent!! }
         ?: known.filter { it.extra in 0..99 }.minByOrNull { it.extra }
 }
@@ -44,7 +44,7 @@ fun bestAccount(accounts: List<Account>): Account? {
 fun SharedPreferences.account(id: String) = Account(
     id, getString(id, "").orEmpty(), getString("tags-$id", "").orEmpty(),
     getBoolean("pin-$id", false), getString("quota-$id", "Belum diperiksa").orEmpty(),
-    getInt("extra-$id", -1), getString("reset-$id", "").orEmpty(), getLong("time-$id", 0)
+    getInt("extra-$id", -1), getString("reset-$id", "").orEmpty(), getLong("time-$id", 0), getBoolean("stale-$id", false)
 )
 
 @Composable
@@ -60,6 +60,7 @@ fun ColumnScope.Dashboard(ids: List<String>, prefs: SharedPreferences, multi: Bo
     var revision by remember { mutableIntStateOf(0) }
     val all = remember(ids, revision) { ids.map { prefs.account(it) } }
     val usable = all.filter { multi || it.id == "default" }
+    val drafts = (LocalContext.current as MainActivity).drafts
     val best = bestAccount(usable)
     val last = usable.find { it.id == prefs.getString("last", null) } ?: best ?: usable.firstOrNull()
     val accent = if (dark) Color(0xFFFF945F) else Color(0xFFAE400E)
@@ -188,7 +189,7 @@ fun ColumnScope.Dashboard(ids: List<String>, prefs: SharedPreferences, multi: Bo
                     var menu by remember { mutableStateOf(false) }
                     Box(Modifier.weight(1f)) {
                         TextButton({ menu = true }) {
-                            Text(labels[filter], color = c.onSurfaceVariant)
+                            Text(labels[filter], color = if (filter == 0) c.onSurfaceVariant else c.primary)
                             Icon(Icons.Default.ArrowDropDown, null, tint = c.onSurfaceVariant)
                         }
                         DropdownMenu(menu, { menu = false }) {
@@ -203,6 +204,12 @@ fun ColumnScope.Dashboard(ids: List<String>, prefs: SharedPreferences, multi: Bo
                     }
                 }
             }
+            if (filter != 0 || query.isNotBlank()) item {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("${visible.size} dari ${ids.size} akun", Modifier.weight(1f), style = t.bodySmall)
+                    TextButton({ filter = 0; query = "" }) { Text("Tampilkan semua") }
+                }
+            }
             if (visible.isEmpty()) item {
                 Text(if (ids.isEmpty()) "Ketuk Tambah untuk masuk ke akun Muse pertama." else "Tidak ada akun yang cocok.",
                     Modifier.padding(16.dp), color = c.onSurfaceVariant)
@@ -215,7 +222,17 @@ fun ColumnScope.Dashboard(ids: List<String>, prefs: SharedPreferences, multi: Bo
                         prefs.edit().putString(a.id, name).putString("tags-"+a.id, tags)
                             .putBoolean("pin-"+a.id, pinned).apply()
                         revision++
-                    }, all)
+                    }, all, updating == null, !blocked && a in usable && updating == null,
+                    { failed = 0; queue = listOf(a.id) },
+                    { prefs.affectedGroups(a.id) },
+                    {
+                        prefs.removeAccount(a.id, drafts)
+                        expanded = null
+                        query = ""
+                        filter = 0
+                        failed = 0
+                        refreshed()
+                    })
             }
         }
         HorizontalDivider(Modifier.padding(horizontal = 18.dp))
@@ -259,14 +276,14 @@ private fun RefreshAccount(id: String, prefs: SharedPreferences, done: (Boolean)
     val session = remember {
         Session(context, id, false) {
             val ok = it != "Kuota belum terbaca"
-            if (ok) prefs.edit().putString("quota-$id", it).putLong("time-$id", System.currentTimeMillis()).apply()
+            prefs.recordQuota(id, it)
             done(ok)
         }
     }
     AndroidView({ session.page }, Modifier.size(1.dp), onRelease = { it.stopLoading(); it.destroy() },
         update = { it.visibility = android.view.View.INVISIBLE })
     LaunchedEffect(session) { session.observe(onlyQuota = true) }
-    LaunchedEffect(session) { delay(30000); done(false) }
+    LaunchedEffect(session) { delay(30000); prefs.recordQuota(id, "Kuota belum terbaca"); done(false) }
 }
 
 @Composable
@@ -289,13 +306,19 @@ fun AccountAvatar(a: Account) {
 @Composable
 private fun AccountRow(a: Account, expanded: Boolean, enabled: Boolean, updating: Boolean,
     accent: Color, recent: Boolean, expand: () -> Unit, open: () -> Unit,
-    save: (String, String, Boolean) -> Unit, all: List<Account>) {
+    save: (String, String, Boolean) -> Unit, all: List<Account>, canDelete: Boolean, canRefresh: Boolean,
+    refresh: () -> Unit, affected: () -> List<GroupChange>, remove: () -> Unit) {
     val c = MaterialTheme.colorScheme
     val t = MaterialTheme.typography
     var menu by remember { mutableStateOf(false) }
     var edit by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf(false) }
     val percent = a.percent
-    val ink = if (percent != null && percent < 20) accent else c.primary
+    val ink = when {
+        percent == null || a.stale -> c.onSurfaceVariant
+        percent < 20 -> accent
+        else -> c.primary
+    }
     Column(Modifier.fillMaxWidth().padding(vertical = 2.dp).background(
         if (recent || expanded || all.size == 1) c.primaryContainer else c.surface, RoundedCornerShape(12.dp))) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -307,7 +330,8 @@ private fun AccountRow(a: Account, expanded: Boolean, enabled: Boolean, updating
                     Text(when {
                         !enabled -> "Perbarui WebView"
                         updating -> "Memperbarui…"
-                        a.login -> "Masuk ke Muse"
+                        a.login -> "Perlu masuk"
+                        a.stale && percent != null -> "Kuota terakhir"
                         percent != null && all.size == 1 -> a.tags.ifBlank { "Terhubung" }
                         recent && percent != null -> "Lanjut chat"
                         a.pinned -> "Disematkan"
@@ -316,13 +340,21 @@ private fun AccountRow(a: Account, expanded: Boolean, enabled: Boolean, updating
                         else -> a.quota
                     }, style = t.bodySmall, color = c.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                if (percent != null) Column(Modifier.clickable(onClickLabel = "Detail kuota", onClick = expand).padding(vertical = 9.dp), horizontalAlignment = Alignment.End) {
-                    Text(if (a.quota == "Tanpa batas") "∞" else "$percent%", style = t.titleMedium,
-                        color = ink, fontWeight = FontWeight.Bold)
-                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                Column(Modifier.clickable(onClickLabel = "Detail kuota", onClick = expand)
+                    .padding(vertical = 8.dp), horizontalAlignment = Alignment.End) {
+                    val label = when {
+                        a.quota == "Tanpa batas" -> "∞"
+                        percent == null -> "—"
+                        else -> "$percent%"
+                    }
+                    Text(label, style = t.titleMedium, color = ink, fontWeight = FontWeight.Bold)
+                    Row(Modifier.padding(top = 3.dp).semantics {
+                        contentDescription = if (percent == null) "Kuota belum tersedia" else a.quota
+                    }, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                         repeat(10) { n ->
-                            Box(Modifier.size(6.dp, 7.dp).background(c.outlineVariant)) {
-                                Box(Modifier.fillMaxHeight().fillMaxWidth(((percent - n * 10) / 10f).coerceIn(0f, 1f)).background(ink))
+                            Box(Modifier.size(7.dp, 8.dp).background(c.onSurface.copy(alpha = .18f))) {
+                                if (percent != null) Box(Modifier.fillMaxHeight()
+                                    .fillMaxWidth(quotaPart(percent, n)).background(ink))
                             }
                         }
                     }
@@ -334,7 +366,11 @@ private fun AccountRow(a: Account, expanded: Boolean, enabled: Boolean, updating
                     DropdownMenuItem({ Text(if (expanded) "Tutup detail" else "Detail kuota") }, { menu = false; expand() })
                     DropdownMenuItem({ Text(if (a.pinned) "Lepas sematan" else "Sematkan") },
                         { menu = false; save(a.name, a.tags, !a.pinned) })
+                    DropdownMenuItem({ Text("Perbarui kuota") }, { menu = false; refresh() }, enabled = canRefresh)
                     DropdownMenuItem({ Text("Ubah nama dan tag") }, { menu = false; edit = true })
+                    HorizontalDivider()
+                    DropdownMenuItem({ Text("Hapus akun", color = c.error) },
+                        { menu = false; deleting = true }, enabled = canDelete)
                 }
             }
         }
@@ -347,15 +383,42 @@ private fun AccountRow(a: Account, expanded: Boolean, enabled: Boolean, updating
         }
         if (expanded) Column(Modifier.padding(start = 64.dp, end = 14.dp, bottom = 14.dp)) {
             val lines = buildList {
+                add(when {
+                    a.login -> "Masuk ke Muse untuk melihat kuota."
+                    a.quota == "Tanpa batas" -> "Kuota tanpa batas"
+                    percent == null -> "Sisa kuota belum tersedia."
+                    else -> "Sisa kuota paket $percent%"
+                })
+                if (a.stale) add("Pembaruan terakhir gagal.")
                 if (a.tags.isNotBlank()) add(a.tags)
                 if (a.reset.isNotBlank() && a.reset != "null") add(a.reset)
-                if (a.extra in 0..100) add("Tambahan · " + a.extra + "% terpakai")
+                if (a.extra in 0..100) add("Sisa kuota tambahan ${100 - a.extra}%")
                 if (a.time > 0) add("Diperbarui " + DateUtils.formatDateTime(LocalContext.current, a.time,
                     DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME))
-                if (isEmpty()) add(a.quota)
             }
             Text(lines.joinToString("\n"), style = t.bodySmall)
+            if (canRefresh) TextButton(refresh) { Text("Perbarui kuota") }
         }
+    }
+    if (deleting) {
+        val groups = remember(a.id) { affected() }
+        val lost = groups.filter { it.remaining.size < 2 }
+        AlertDialog({ deleting = false }, title = { Text("Hapus akun dari HP?") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text("Profil “${a.name}”, sesi login, dan draf lokalnya akan dihapus dari aplikasi ini. Akun dan obrolan di Muse tetap ada.")
+                    if (groups.isNotEmpty()) Text("Akun akan keluar dari ${groups.size} grup.", Modifier.padding(top = 10.dp))
+                    if (lost.isNotEmpty()) Text("Grup yang tersisa kurang dari dua anggota juga dihapus: " +
+                        lost.joinToString { it.name } + ".", color = c.error)
+                }
+            },
+            dismissButton = { TextButton({ deleting = false }) { Text("Batal") } },
+            confirmButton = {
+                Button({ deleting = false; remove() }, enabled = canDelete,
+                    colors = ButtonDefaults.buttonColors(containerColor = c.error, contentColor = c.onError)) {
+                    Text("Hapus dari HP")
+                }
+            })
     }
     if (edit) {
         var name by remember { mutableStateOf(a.name) }

@@ -4,6 +4,25 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PolicyTest {
+    @Test fun sepuluhKotakKuota() {
+        for (n in 0..100) {
+            val parts = List(10) { quotaPart(n, it) }
+            assertEquals(n.toFloat(), parts.sum() * 10f, .001f)
+            assertTrue(parts.all { it in 0f..1f })
+        }
+        assertEquals(.2f, quotaPart(82, 8), .001f)
+    }
+
+    @Test fun hapusDrafSatuAkun() {
+        val drafts = Drafts()
+        drafts.write("A", "1", "Satu")
+        drafts.write("B", "1", "Dua")
+        drafts.pending = "A" to "Konteks"
+        drafts.forget("A")
+        assertEquals("", drafts.read("A", "1"))
+        assertNull(drafts.pending)
+        assertEquals("Dua", drafts.read("B", "1"))
+    }
     @Test fun grupDenganTigaAkun() = kotlinx.coroutines.runBlocking {
         val members = listOf("A", "B", "C")
         for (mode in Mode.entries) {

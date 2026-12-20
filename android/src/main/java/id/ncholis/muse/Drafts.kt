@@ -10,6 +10,11 @@ class Drafts : ViewModel() {
 
     fun read(account: String, thread: String) = values[account to thread].orEmpty()
 
+    fun forget(account: String) {
+        values.keys.removeAll { it.first == account }
+        if (pending?.first == account) pending = null
+    }
+
     fun write(account: String, thread: String, text: String) {
         if (thread.isEmpty()) return
         if (text.isEmpty()) values.remove(account to thread)
