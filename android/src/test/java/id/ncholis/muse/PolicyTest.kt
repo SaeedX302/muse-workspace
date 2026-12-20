@@ -4,6 +4,20 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PolicyTest {
+    @Test fun tautanProduk() {
+        assertTrue(validProduct("https://lynk.id/nrcois/produk-1"))
+        for (url in listOf("http://lynk.id/nrcois/a", "https://lynk.id.example/nrcois/a",
+            "https://lynk.id/nrcois/../lain", "https://lynk.id@contoh.com/nrcois/a",
+            "https://lynk.id/lain/a", "javascript:void(0)")) assertFalse(validProduct(url))
+    }
+
+    @Test fun konteksGrup() {
+        assertEquals("Tanya", groupPrompt("Tanya", emptyList(), false))
+        val review = groupPrompt("Tanya", listOf("A\nB", "C"), true)
+        assertTrue(review.contains("Tinjau"))
+        assertTrue(review.endsWith("> A\n> B\n\n> C"))
+        assertTrue(groupPrompt("Tanya", listOf("A"), false).contains("Lanjutkan"))
+    }
     @Test fun bacaSkill() {
         val skill = parseSkill("\uFEFF---\r\nname: 'uji'\r\ndescription: >\n  satu\n  dua\n---\nTeks")
         assertEquals("uji", skill.name)

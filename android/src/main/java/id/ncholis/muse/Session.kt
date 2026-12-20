@@ -17,7 +17,7 @@ data class Message(val user: Boolean, val text: String, val id: String)
 
 @SuppressLint("SetJavaScriptEnabled")
 class Session(private val context: Context, private val profile: String, private var openChat: Boolean, val saveQuota: (String) -> Unit) {
-    private val scripts = listOf("quota", "read_chat", "send", "submit", "main_chat").associateWith {
+    private val scripts = listOf("quota", "read_chat", "send", "submit", "main_chat", "tasks").associateWith {
         context.assets.open("$it.js").bufferedReader().use { reader -> reader.readText() }
     }
     var messages by mutableStateOf(emptyList<Message>())
@@ -107,7 +107,12 @@ class Session(private val context: Context, private val profile: String, private
         return runCatching { JSONObject(JSONTokener(value).nextValue() as String) }.getOrNull()
     }
 
-    suspend fun observe(onlyQuota: Boolean = false) {
+    var approval = false
+        private set
+    suspend fun observe(onlyQuota: Boolean = false, notify: Boolean = true) {
+        var previousReply: String? = null
+        var watching = false
+        var seenApproval = false
         var lastPage = -1
         var nextQuota = 0L
         val read = scripts.getValue("read_chat").replace("__LIMIT__", "80")
@@ -115,6 +120,8 @@ class Session(private val context: Context, private val profile: String, private
             delay(1500)
             if (!loaded || switching) continue
             if (lastPage != generation) {
+                watching = false
+                seenApproval = false
                 lastPage = generation
                 nextQuota = 0
             }
@@ -145,7 +152,20 @@ class Session(private val context: Context, private val profile: String, private
                     }
                     thread = messages.firstOrNull()?.id?.takeIf { it.isNotBlank() } ?: emptyThread
                 }
-                if (chat.optBoolean("working") || chat.optBoolean("pendingApproval")) ready = false
+                approval = chat.optBoolean("pendingApproval")
+                val working = chat.optBoolean("working")
+                if (working || approval) ready = false
+                if (notify) {
+                    val reply = messages.lastOrNull()?.takeUnless { it.user }?.id
+                    if (approval && !seenApproval) alert(context, "Muse menunggu persetujuan.")
+                    if (watching && !working && !approval && reply != null && reply != previousReply) {
+                        alert(context, "Balasan Muse sudah tersedia.")
+                        watching = false
+                    }
+                    if (working || messages.lastOrNull()?.user == true) watching = true
+                    if (!working) previousReply = reply
+                    seenApproval = approval
+                }
                 status = when {
                     chat.optBoolean("pendingApproval") -> "Periksa izin di halaman Muse"
                     chat.optBoolean("working") -> "Muse sedang menulis…"
@@ -175,8 +195,25 @@ class Session(private val context: Context, private val profile: String, private
         }
     }
 
-    suspend fun switchChat(new: Boolean) {
-        if (sending || switching || !loaded) return
+    suspend fun tasks(): List<Scheduled>? = withTimeoutOrNull(35000) {
+        while (!loaded) delay(500)
+        delay(2500)
+        repeat(30) {
+            val data = runScript(scripts.getValue("tasks"))
+            if (data?.optBoolean("ok") == true) {
+                val rows = data.getJSONArray("tasks")
+                return@withTimeoutOrNull List(rows.length()) { i ->
+                    val row = rows.getJSONObject(i)
+                    Scheduled(row.optString("title"), row.optString("next"), row.optString("repeat"), row.optBoolean("paused"))
+                }
+            }
+            delay(700)
+        }
+        null
+    }
+
+    suspend fun switchChat(new: Boolean): Boolean {
+        if (sending || switching || !loaded) return false
         switching = true
         ready = false
         error = ""
@@ -184,19 +221,20 @@ class Session(private val context: Context, private val profile: String, private
         val js = scripts.getValue("main_chat").replace("__ACTION__", if (new) "new" else "main")
         try {
             repeat(8) {
-                if (!samePage(start)) return
+                if (!samePage(start)) return false
                 val result = runScript(js) ?: return@repeat
                 if (result.optBoolean("ok")) {
                     messages = emptyList()
                     thread = ""
                     emptyThread = java.util.UUID.randomUUID().toString()
                     delay(2200)
-                    return
+                    return true
                 }
                 delay(600)
             }
             original = true
             error = "Pilih obrolan langsung di halaman Muse."
+            return false
         } finally {
             switching = false
         }

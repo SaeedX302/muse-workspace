@@ -11,8 +11,8 @@ android {
         applicationId 'id.ncholis.muse'
         minSdk 28
         targetSdk 35
-        versionCode 5
-        versionName '0.1.0-alpha05'
+        versionCode 6
+        versionName '0.1.0-alpha06'
     }
     buildFeatures { compose true }
     compileOptions {
@@ -24,8 +24,10 @@ android {
 }
 
 tasks.register('copyScripts', Sync) {
-    from '../host/src/scripts'
-    include 'quota.js', 'read_chat.js', 'send.js', 'submit.js', 'main_chat.js'
+    from('../host/src/scripts') {
+        include 'quota.js', 'read_chat.js', 'send.js', 'submit.js', 'main_chat.js', 'tasks.js'
+    }
+    from '../produk.json'
     into layout.buildDirectory.dir('museScripts')
 }
 preBuild.dependsOn copyScripts

@@ -49,7 +49,7 @@ fun SharedPreferences.account(id: String) = Account(
 
 @Composable
 fun ColumnScope.Dashboard(ids: List<String>, prefs: SharedPreferences, multi: Boolean,
-    dark: Boolean, toggle: () -> Unit, settings: Boolean, showSettings: (Boolean) -> Unit,
+    dark: Boolean, toggle: () -> Unit, tab: Int, showTab: (Int) -> Unit,
     add: () -> Unit, open: (String, Boolean) -> Unit) {
     val c = MaterialTheme.colorScheme
     val t = MaterialTheme.typography
@@ -73,8 +73,7 @@ fun ColumnScope.Dashboard(ids: List<String>, prefs: SharedPreferences, multi: Bo
             queue = queue.drop(1)
         }
     }
-    var skills by rememberSaveable { mutableStateOf(false) }
-    BackHandler(settings || skills) { skills = false; showSettings(false) }
+    BackHandler(tab != 0) { showTab(0) }
     Row(Modifier.padding(start = 20.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Canvas(Modifier.size(28.dp)) {
@@ -106,15 +105,22 @@ fun ColumnScope.Dashboard(ids: List<String>, prefs: SharedPreferences, multi: Bo
             }
         }
     }
-    if (skills) {
+    val connected = usable.filter { it.percent != null }
+    if (tab == 2) {
+        Groups(prefs, connected)
+    } else if (tab == 3) {
         Skills(prefs)
-    } else if (settings) {
+    } else if (tab == 4) {
+        Tasks(connected, open)
+    } else if (tab == 5) {
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp)) {
             Text("Pengaturan", style = t.headlineSmall, fontWeight = FontWeight.Bold)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Tema gelap", Modifier.weight(1f))
                 Switch(dark, { toggle() })
             }
+            HorizontalDivider()
+            AlertsSetting(prefs)
             HorizontalDivider()
             Text("Muse Workspace untuk Android", Modifier.padding(top = 20.dp), style = t.titleMedium)
             val ctx = LocalContext.current
@@ -207,18 +213,18 @@ fun ColumnScope.Dashboard(ids: List<String>, prefs: SharedPreferences, multi: Bo
     }
     Surface {
         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-            listOf("Akun", "Chat", "Skills", "Pengaturan").forEachIndexed { i, title ->
-                val ink = if (i == when { skills -> 2; settings -> 3; else -> 0 }) accent else c.onSurfaceVariant
+            listOf("Akun", "Chat", "Grup", "Skills", "Tugas", "Setelan").forEachIndexed { i, title ->
+                val ink = if (i == tab) accent else c.onSurfaceVariant
                 Column(Modifier.weight(1f).clickable(enabled = i != 1 || last != null) {
                     if (i == 1 && last != null) {
                         queue = emptyList()
                         open(last.id, true)
                     } else {
-                        skills = i == 2
-                        showSettings(i == 3)
+                        queue = emptyList()
+                        showTab(i)
                     }
-                }.padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(listOf(Icons.AutoMirrored.Filled.List, Icons.Default.Email, Icons.Default.Star, Icons.Default.Settings)[i], null, tint = ink)
+                }.padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(listOf(Icons.AutoMirrored.Filled.List, Icons.Default.Email, Icons.Default.Person, Icons.Default.Star, Icons.Default.CheckCircle, Icons.Default.Settings)[i], null, tint = ink)
                     Text(title, style = t.labelSmall, color = ink)
                 }
             }

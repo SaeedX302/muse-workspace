@@ -48,11 +48,15 @@ class MainActivity : ComponentActivity() {
         setContent {
             var dark by remember { mutableStateOf(prefs.getBoolean("dark", true)) }
             val colors = if (dark) darkColorScheme(
+                secondaryContainer = Color(0xFF243D35), onSecondaryContainer = Color(0xFFBDF4E2),
+                secondary = Color(0xFF83DDC1),
                 primary = Color(0xFF83DDC1), onPrimary = Color(0xFF00382E),
                 primaryContainer = Color(0xFF243D35), onPrimaryContainer = Color(0xFFBDF4E2),
                 background = Color(0xFF161817), surface = Color(0xFF202321),
                 surfaceContainerHigh = Color(0xFF22302C), outlineVariant = Color(0xFF35403C)
             ) else lightColorScheme(
+                secondaryContainer = Color(0xFFDDF2E9), onSecondaryContainer = Color(0xFF005341),
+                secondary = Color(0xFF00634F),
                 primary = Color(0xFF00634F), primaryContainer = Color(0xFFDDF2E9),
                 onPrimaryContainer = Color(0xFF005341), background = Color(0xFFF4F6F3),
                 surface = Color.White, surfaceContainerHigh = Color.White, outlineVariant = Color(0xFFDEE5E0)
@@ -76,7 +80,7 @@ private fun ColumnScope.Workspace(prefs: SharedPreferences, dark: Boolean, toggl
     val ids = remember(active) { prefs.getStringSet("ids", emptySet()).orEmpty().sortedBy { prefs.getString(it, "") } }
     var adding by rememberSaveable { mutableStateOf(false) }
     var chat by rememberSaveable { mutableStateOf(false) }
-    var settings by rememberSaveable { mutableStateOf(false) }
+    var tab by rememberSaveable { mutableIntStateOf(0) }
     val current = active
     if (current != null) {
         key(current) {
@@ -88,7 +92,7 @@ private fun ColumnScope.Workspace(prefs: SharedPreferences, dark: Boolean, toggl
         }
         return
     }
-    Dashboard(ids, prefs, multi, dark, toggle, settings, { settings = it }, { adding = true }) { id, text ->
+    Dashboard(ids, prefs, multi, dark, toggle, tab, { tab = it }, { adding = true }) { id, text ->
         prefs.edit().putString("last", id).apply()
         chat = text
         active = id
