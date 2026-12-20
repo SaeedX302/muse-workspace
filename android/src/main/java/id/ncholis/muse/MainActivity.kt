@@ -80,7 +80,11 @@ private fun ColumnScope.Workspace(prefs: SharedPreferences, dark: Boolean, toggl
     val current = active
     if (current != null) {
         key(current) {
-            Room(current, prefs, chat) { active = null }
+            Room(current, prefs, chat, { target ->
+                prefs.edit().putString("last", target).apply()
+                chat = true
+                active = target
+            }) { active = null }
         }
         return
     }
@@ -116,7 +120,7 @@ private fun ColumnScope.Workspace(prefs: SharedPreferences, dark: Boolean, toggl
 }
 
 @Composable
-private fun ColumnScope.Room(id: String, prefs: SharedPreferences, chat: Boolean, close: () -> Unit) {
+private fun ColumnScope.Room(id: String, prefs: SharedPreferences, chat: Boolean, switch: (String) -> Unit, close: () -> Unit) {
     val context = LocalContext.current
     var quota by remember { mutableStateOf("Memeriksa kuota…") }
     val session = remember {
@@ -131,6 +135,24 @@ private fun ColumnScope.Room(id: String, prefs: SharedPreferences, chat: Boolean
     var draft by remember(thread) { mutableStateOf(drafts.read(id, thread)) }
     var menu by remember { mutableStateOf(false) }
     val busy = session.sending || session.switching
+    val entries = remember { prefs.entries() }
+    var transferring by remember { mutableStateOf(false) }
+    val updateDraft: (String) -> Unit = remember(id, thread) {
+        { value ->
+            draft = value
+            drafts.write(id, thread, value)
+        }
+    }
+    if (transferring) {
+        val targets = remember {
+            prefs.getStringSet("ids", emptySet()).orEmpty().filter { it != id && (it == "default" || profilesAvailable()) }
+                .map { prefs.account(it) }.filter { it.percent != null }
+        }
+        ContinueDialog(targets, remember { contextDraft(session.messages) }, { transferring = false }) { dest, text ->
+            drafts.pending = dest to text
+            switch(dest)
+        }
+    }
     AttachmentPicker(session)
     BackHandler { if (!busy) close() }
     LaunchedEffect(session) { session.observe() }
@@ -161,6 +183,10 @@ private fun ColumnScope.Room(id: String, prefs: SharedPreferences, chat: Boolean
                 IconButton({ menu = true }, enabled = !busy) { Icon(Icons.Default.MoreVert, "Menu obrolan") }
                 DropdownMenu(menu, { menu = false }) {
                     if (!session.needsLogin && (session.ready || session.messages.isNotEmpty())) {
+                        DropdownMenuItem({ Text("Lanjut di akun lain") }, {
+                            menu = false
+                            transferring = true
+                        }, enabled = session.messages.isNotEmpty())
                         listOf("Obrolan baru", "Obrolan utama").forEachIndexed { i, label ->
                             DropdownMenuItem({ Text(label) }, {
                                 menu = false
@@ -219,6 +245,18 @@ private fun ColumnScope.Room(id: String, prefs: SharedPreferences, chat: Boolean
                         }
                     }
                 }
+                val canInsert = !busy && thread.isNotBlank()
+                drafts.pending?.takeIf { it.first == id }?.let { (_, text) ->
+                    Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Konteks dari akun lain", Modifier.weight(1f), style = type.bodySmall)
+                        TextButton({
+                            updateDraft(if (draft.isBlank()) text else draft + "\n\n" + text)
+                            drafts.pending = null
+                        }, enabled = canInsert) { Text("Sisipkan") }
+                        IconButton({ drafts.pending = null }) { Icon(Icons.Default.Close, "Buang konteks") }
+                    }
+                }
+                key(thread) { Shortcuts(entries, draft, canInsert, updateDraft) }
                 Surface(Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                     shape = RoundedCornerShape(24.dp), color = colors.background,
                     border = BorderStroke(1.dp, colors.outlineVariant)) {
@@ -226,10 +264,7 @@ private fun ColumnScope.Room(id: String, prefs: SharedPreferences, chat: Boolean
                         IconButton({ scope.launch { session.attach(draft) } }, enabled = session.ready && !busy) {
                             Icon(Icons.Default.Add, "Lampirkan foto atau berkas")
                         }
-                        BasicTextField(draft, {
-                            draft = it
-                            drafts.write(id, thread, it)
-                        }, Modifier.weight(1f).padding(vertical = 10.dp).semantics { contentDescription = "Pesan" },
+                        BasicTextField(draft, updateDraft, Modifier.weight(1f).padding(vertical = 10.dp).semantics { contentDescription = "Pesan" },
                             textStyle = type.bodyLarge.copy(color = colors.onBackground),
                             cursorBrush = SolidColor(colors.primary), maxLines = 5,
                             enabled = !busy && thread.isNotBlank(),

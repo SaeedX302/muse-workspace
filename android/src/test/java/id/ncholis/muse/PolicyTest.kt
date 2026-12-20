@@ -4,6 +4,26 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PolicyTest {
+    @Test fun bacaSkill() {
+        val skill = parseSkill("\uFEFF---\r\nname: 'uji'\r\ndescription: >\n  satu\n  dua\n---\nTeks")
+        assertEquals("uji", skill.name)
+        assertEquals("satu dua", skill.description)
+        assertEquals("Teks\n\n---\n\nPesan", skill.insert("Pesan"))
+        assertEquals("Awal\nAkhir", Entry(false, "uji", "Akhir").insert("Awal"))
+        assertTrue(runCatching { parseSkill("---\ndescription: x\n---\ny") }.isFailure)
+        assertTrue(runCatching { parseSkill("name: salah") }.isFailure)
+    }
+
+    @Test fun batasiKonteks() {
+        val chat = (1..13).map { Message(it % 2 == 1, "pesan-$it.", it.toString()) }
+        val preview = contextDraft(chat)
+        assertFalse(preview.contains("pesan-1."))
+        assertTrue(preview.contains("Muse: pesan-2."))
+        assertTrue(preview.endsWith("Saya: pesan-13."))
+        val long = contextDraft(listOf(Message(true, "😀".repeat(9000), "a")))
+        assertEquals(8000, long.codePointCount(0, long.length))
+        assertEquals("", contextDraft(emptyList()))
+    }
     @Test fun pisahkanDraf() {
         val drafts = Drafts()
         drafts.write("a", "utama", "satu")

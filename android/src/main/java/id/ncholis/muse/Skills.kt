@@ -1,0 +1,171 @@
+package id.ncholis.muse
+
+import android.content.SharedPreferences
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.*
+
+@Composable
+fun ColumnScope.Skills(prefs: SharedPreferences) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var entries by remember { mutableStateOf(prefs.entries()) }
+    var skill by rememberSaveable { mutableStateOf(true) }
+    var edit by remember { mutableStateOf<Entry?>(null) }
+    var remove by remember { mutableStateOf<Entry?>(null) }
+    var error by remember { mutableStateOf("") }
+    var reading by remember { mutableStateOf(false) }
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            reading = true
+            error = ""
+            try {
+                edit = withContext(Dispatchers.IO) {
+                    require(uri.scheme == "content") { "Pilih dokumen dari HP." }
+                    val bytes = context.contentResolver.openInputStream(uri)?.use { input ->
+                        val buffer = ByteArray(1024 * 1024 + 1)
+                        var n = 0
+                        while (n < buffer.size) {
+                            val count = input.read(buffer, n, buffer.size - n)
+                            if (count <= 0) break
+                            n += count
+                        }
+                        require(n < buffer.size) { "Ukuran SKILL.md maksimal 1 MB." }
+                        buffer.copyOf(n)
+                    } ?: error("Berkas tidak terbaca")
+                    parseSkill(bytes.decodeToString(throwOnInvalidSequence = true))
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: IllegalArgumentException) {
+                error = e.message ?: "Periksa format SKILL.md."
+            } catch (_: Exception) {
+                error = "Gagal membaca dokumen. Pilih SKILL.md berformat UTF-8."
+            } finally {
+                reading = false
+            }
+        }
+    }
+    val type = MaterialTheme.typography
+    val selected = entries.filter { it.skill == skill }
+    Column(Modifier.weight(1f).padding(horizontal = 18.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Koleksi", Modifier.weight(1f), style = type.titleLarge, fontWeight = FontWeight.Bold)
+            Button({ edit = Entry(skill) }, enabled = !reading) {
+                Icon(Icons.Default.Add, null, Modifier.size(18.dp))
+                Text(if (skill) " Buat skill" else " Buat prompt")
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(skill, { skill = true }, { Text("Skills") })
+            FilterChip(!skill, { skill = false }, { Text("Prompt cepat") })
+        }
+        LazyColumn(Modifier.weight(1f)) {
+            if (selected.isEmpty()) item {
+                Text(if (skill) "Simpan instruksi untuk dipakai sebelum pesan di chat."
+                    else "Simpan pesan yang sering kamu pakai. Kamu bisa mengeditnya sebelum mengirim.",
+                    Modifier.padding(vertical = 18.dp), style = type.bodyMedium)
+            }
+            items(selected, key = { it.id }) { entry ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f).clickable { edit = entry }.padding(vertical = 16.dp)) {
+                        Text(entry.name, style = type.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(entry.description.ifBlank { entry.body }, style = type.bodySmall,
+                            maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                    IconButton({ remove = entry }) { Icon(Icons.Default.Delete, "Hapus " + entry.name) }
+                }
+                HorizontalDivider()
+            }
+        }
+        if (skill) {
+            if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error)
+            OutlinedButton({ pick.launch(arrayOf("*/*")) }, Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                enabled = !reading) { Text(if (reading) "Membaca…" else "Impor SKILL.md") }
+        }
+    }
+    edit?.let { initial ->
+        var entry by remember(initial) { mutableStateOf(initial) }
+        val duplicate = entries.any { it.id != entry.id && it.skill == entry.skill && it.name.equals(entry.name.trim(), true) }
+        AlertDialog({ edit = null }, title = { Text(if (skill) "Skill" else "Prompt cepat") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(entry.name, { entry = entry.copy(name = it) }, singleLine = true,
+                        label = { Text("Nama") }, isError = duplicate)
+                    if (duplicate) Text("Nama sudah dipakai.", color = MaterialTheme.colorScheme.error)
+                    if (skill) OutlinedTextField(entry.description, { entry = entry.copy(description = it) },
+                        label = { Text("Deskripsi") }, maxLines = 3)
+                    OutlinedTextField(entry.body, { entry = entry.copy(body = it) },
+                        label = { Text(if (skill) "Instruksi" else "Isi prompt") }, minLines = 4, maxLines = 9)
+                    Text("Tersimpan di HP ini. Periksa isinya sebelum dipakai.", style = type.bodySmall)
+                }
+            },
+            dismissButton = { TextButton({ edit = null }) { Text("Batal") } },
+            confirmButton = { Button({
+                prefs.saveEntry(entry.copy(name = entry.name.trim()))
+                entries = prefs.entries()
+                edit = null
+            }, enabled = !duplicate && entry.name.isNotBlank() && entry.body.isNotBlank()) { Text("Simpan") } })
+    }
+    remove?.let { entry ->
+        AlertDialog({ remove = null }, title = { Text("Hapus " + entry.name + "?") },
+            dismissButton = { TextButton({ remove = null }) { Text("Batal") } },
+            confirmButton = { TextButton({
+                prefs.edit().remove("entry-" + entry.id).apply()
+                entries = prefs.entries()
+                remove = null
+            }) { Text("Hapus", color = MaterialTheme.colorScheme.error) } })
+    }
+}
+
+@Composable
+fun Shortcuts(entries: List<Entry>, draft: String, enabled: Boolean, insert: (String) -> Unit) {
+    if (entries.isEmpty()) return
+    val slash = draft.startsWith("/") && !draft.contains('\n')
+    val matches = if (slash) entries.filter { it.name.contains(draft.drop(1), true) } else entries
+    LazyRow(contentPadding = PaddingValues(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(matches, key = { it.id }) { entry ->
+            AssistChip({ insert(entry.insert(if (slash) "" else draft)) },
+                { Text((if (entry.skill) "Skill · " else "") + entry.name,
+                    Modifier.widthIn(max = 200.dp), maxLines = 1, overflow = TextOverflow.Ellipsis) }, enabled = enabled)
+        }
+    }
+}
+
+@Composable
+fun ContinueDialog(accounts: List<Account>, initial: String, dismiss: () -> Unit, transfer: (String, String) -> Unit) {
+    var text by remember { mutableStateOf(initial) }
+    var target by remember { mutableStateOf(bestAccount(accounts)?.id ?: accounts.firstOrNull()?.id) }
+    AlertDialog(dismiss, title = { Text("Lanjut di akun lain") }, text = {
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            if (accounts.isEmpty()) Text("Masuk ke akun kedua dan perbarui kuotanya dari halaman Akun.")
+            else {
+                Text("Pilih tujuan dan periksa teks. Pesan belum dikirim.")
+                accounts.forEach { a ->
+                    Row(Modifier.fillMaxWidth().clickable { target = a.id }, verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(target == a.id, { target = a.id })
+                        Text(a.name + " · " + a.quota)
+                    }
+                }
+                OutlinedTextField(text, { text = it }, label = { Text("Konteks terakhir") }, minLines = 4, maxLines = 9)
+            }
+        }
+    }, dismissButton = { TextButton(dismiss) { Text("Batal") } },
+        confirmButton = { if (target != null) Button({ target?.let { transfer(it, text) } },
+            enabled = text.isNotBlank()) { Text("Buka akun") } })
+}

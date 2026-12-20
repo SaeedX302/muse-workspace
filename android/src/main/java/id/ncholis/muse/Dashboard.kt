@@ -41,7 +41,7 @@ fun bestAccount(accounts: List<Account>): Account? {
         ?: known.filter { it.extra in 0..99 }.minByOrNull { it.extra }
 }
 
-private fun SharedPreferences.account(id: String) = Account(
+fun SharedPreferences.account(id: String) = Account(
     id, getString(id, "").orEmpty(), getString("tags-$id", "").orEmpty(),
     getBoolean("pin-$id", false), getString("quota-$id", "Belum diperiksa").orEmpty(),
     getInt("extra-$id", -1), getString("reset-$id", "").orEmpty(), getLong("time-$id", 0)
@@ -73,7 +73,8 @@ fun ColumnScope.Dashboard(ids: List<String>, prefs: SharedPreferences, multi: Bo
             queue = queue.drop(1)
         }
     }
-    BackHandler(settings) { showSettings(false) }
+    var skills by rememberSaveable { mutableStateOf(false) }
+    BackHandler(settings || skills) { skills = false; showSettings(false) }
     Row(Modifier.padding(start = 20.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Canvas(Modifier.size(28.dp)) {
@@ -105,7 +106,9 @@ fun ColumnScope.Dashboard(ids: List<String>, prefs: SharedPreferences, multi: Bo
             }
         }
     }
-    if (settings) {
+    if (skills) {
+        Skills(prefs)
+    } else if (settings) {
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp)) {
             Text("Pengaturan", style = t.headlineSmall, fontWeight = FontWeight.Bold)
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -204,15 +207,18 @@ fun ColumnScope.Dashboard(ids: List<String>, prefs: SharedPreferences, multi: Bo
     }
     Surface {
         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-            listOf("Akun", "Chat", "Pengaturan").forEachIndexed { i, title ->
-                val ink = if (i == if (settings) 2 else 0) accent else c.onSurfaceVariant
+            listOf("Akun", "Chat", "Skills", "Pengaturan").forEachIndexed { i, title ->
+                val ink = if (i == when { skills -> 2; settings -> 3; else -> 0 }) accent else c.onSurfaceVariant
                 Column(Modifier.weight(1f).clickable(enabled = i != 1 || last != null) {
                     if (i == 1 && last != null) {
                         queue = emptyList()
                         open(last.id, true)
-                    } else showSettings(i == 2)
+                    } else {
+                        skills = i == 2
+                        showSettings(i == 3)
+                    }
                 }.padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(listOf(Icons.AutoMirrored.Filled.List, Icons.Default.Email, Icons.Default.Settings)[i], null, tint = ink)
+                    Icon(listOf(Icons.AutoMirrored.Filled.List, Icons.Default.Email, Icons.Default.Star, Icons.Default.Settings)[i], null, tint = ink)
                     Text(title, style = t.labelSmall, color = ink)
                 }
             }

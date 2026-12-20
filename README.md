@@ -103,7 +103,14 @@ Untuk melampirkan foto atau dokumen, ketuk **+** di samping kolom pesan, lalu **
 
 Draf mode teks tersimpan sementara di memori. Draf bisa hilang ketika proses aplikasi berhenti atau riwayat yang dimuat berubah. Jika pengiriman belum pasti, cek halaman Muse sebelum mengirim ulang.
 
-Sesi dan prompt Windows tidak disalin. Untuk keluar, gunakan menu Muse. Menghapus data aplikasi Android menghapus semua sesi dan nama lokal di HP. Login, pembacaan kuota, dan pembukaan chat sudah diuji di Android 16. Pengiriman pesan dari APK masih perlu diuji.
+### Skills dan prompt di Android
+
+- Di tab **Skills**, buat instruksi atau pilih **Prompt cepat** untuk menyimpan pesan yang sering dipakai. Ketuk nama untuk mengedit. Koleksi dipakai bersama oleh akun di HP ini.
+- **Impor SKILL.md** membaca satu dokumen UTF-8 hingga 1 MB dengan kolom `name` di antara baris `---`. Periksa instruksi sebelum menyimpan. Berkas lain di folder yang sama tidak ikut dibaca.
+- Di mode teks, ketuk pintasan di atas kolom pesan atau ketik `/` diikuti nama. Skill diletakkan sebelum draf dan prompt ditambahkan setelahnya. Periksa teks sebelum menekan **Kirim**.
+- Pilih **⋮ → Lanjut di akun lain** untuk meninjau hingga 12 pesan teks terakhir dengan batas 8.000 karakter. Hapus informasi yang tidak ingin dibawa, pilih akun yang sudah masuk, lalu ketuk **Buka akun**. Pilih obrolan tujuan dan tekan **Sisipkan** untuk menambahkannya ke draf. Lampiran tidak ikut dipindahkan.
+
+Sesi dan prompt Windows tidak disalin. Untuk keluar, gunakan menu Muse. Menghapus data aplikasi Android menghapus sesi, nama akun, skill dan prompt lokal di HP. Login, pembacaan kuota, impor skill, dan pengiriman prompt di obrolan baru sudah diuji di Android 16. Pemindahan konteks antara dua akun aktif masih perlu diuji.
 
 ## Akses dari HP
 

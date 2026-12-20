@@ -1,9 +1,11 @@
 package id.ncholis.muse
 
 import androidx.lifecycle.ViewModel
+import androidx.compose.runtime.*
 
 // Draf tidak ditulis ke disk dan hilang saat proses aplikasi berakhir.
 class Drafts : ViewModel() {
+    var pending by mutableStateOf<Pair<String, String>?>(null)
     private val values = mutableMapOf<Pair<String, String>, String>()
 
     fun read(account: String, thread: String) = values[account to thread].orEmpty()
