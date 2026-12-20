@@ -77,7 +77,8 @@ class MainActivity : ComponentActivity() {
 private fun ColumnScope.Workspace(prefs: SharedPreferences, dark: Boolean, toggle: () -> Unit) {
     val multi = remember { profilesAvailable() }
     var active by rememberSaveable { mutableStateOf<String?>(null) }
-    val ids = remember(active) { prefs.getStringSet("ids", emptySet()).orEmpty().sortedBy { prefs.getString(it, "") } }
+    var revision by remember { mutableIntStateOf(0) }
+    val ids = remember(active, revision) { prefs.getStringSet("ids", emptySet()).orEmpty().sortedBy { prefs.getString(it, "") } }
     var adding by rememberSaveable { mutableStateOf(false) }
     var chat by rememberSaveable { mutableStateOf(false) }
     var tab by rememberSaveable { mutableIntStateOf(0) }
@@ -92,7 +93,7 @@ private fun ColumnScope.Workspace(prefs: SharedPreferences, dark: Boolean, toggl
         }
         return
     }
-    Dashboard(ids, prefs, multi, dark, toggle, tab, { tab = it }, { adding = true }) { id, text ->
+    Dashboard(ids, prefs, multi, dark, toggle, tab, { tab = it }, { revision++ }, { adding = true }) { id, text ->
         prefs.edit().putString("last", id).apply()
         chat = text
         active = id
@@ -158,6 +159,7 @@ private fun ColumnScope.Room(id: String, prefs: SharedPreferences, chat: Boolean
         }
     }
     AttachmentPicker(session)
+    val export = rememberExport()
     BackHandler { if (!busy) close() }
     LaunchedEffect(session) { session.observe() }
     val colors = MaterialTheme.colorScheme
@@ -187,6 +189,10 @@ private fun ColumnScope.Room(id: String, prefs: SharedPreferences, chat: Boolean
                 IconButton({ menu = true }, enabled = !busy) { Icon(Icons.Default.MoreVert, "Menu obrolan") }
                 DropdownMenu(menu, { menu = false }) {
                     if (!session.needsLogin && (session.ready || session.messages.isNotEmpty())) {
+                        DropdownMenuItem({ Text("Ekspor ${session.messages.size} pesan ke Markdown") }, {
+                            menu = false
+                            export(session.messages.map { (if (it.user) "Anda" else "Muse") to it.text })
+                        }, enabled = session.messages.isNotEmpty())
                         DropdownMenuItem({ Text("Lanjut di akun lain") }, {
                             menu = false
                             transferring = true

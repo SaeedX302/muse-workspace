@@ -17,8 +17,11 @@ data class Message(val user: Boolean, val text: String, val id: String)
 
 @SuppressLint("SetJavaScriptEnabled")
 class Session(private val context: Context, private val profile: String, private var openChat: Boolean, val saveQuota: (String) -> Unit) {
-    private val scripts = listOf("quota", "read_chat", "send", "submit", "main_chat", "tasks").associateWith {
-        context.assets.open("$it.js").bufferedReader().use { reader -> reader.readText() }
+    private companion object {
+        val scripts = mutableMapOf<String, String>()
+    }
+    private fun script(name: String) = scripts.getOrPut(name) {
+        context.assets.open("$name.js").bufferedReader().use { it.readText() }
     }
     var messages by mutableStateOf(emptyList<Message>())
     var status by mutableStateOf("Menghubungkan…")
@@ -115,9 +118,9 @@ class Session(private val context: Context, private val profile: String, private
         var seenApproval = false
         var lastPage = -1
         var nextQuota = 0L
-        val read = scripts.getValue("read_chat").replace("__LIMIT__", "80")
+        val read = if (onlyQuota) "" else script("read_chat").replace("__LIMIT__", "80")
         while (true) {
-            delay(1500)
+            delay(if (ready && !sending && !watching && notify && !onlyQuota) 3000L else 1500L)
             if (!loaded || switching) continue
             if (lastPage != generation) {
                 watching = false
@@ -176,7 +179,7 @@ class Session(private val context: Context, private val profile: String, private
             }
             val now = android.os.SystemClock.elapsedRealtime()
             if (now >= nextQuota) {
-                val quota = runScript(scripts.getValue("quota")) ?: continue
+                val quota = runScript(script("quota")) ?: continue
                 if (quota.optBoolean("pending")) continue
                 val login = quota.optBoolean("loggedIn")
                 val prefs = context.getSharedPreferences("workspace", Context.MODE_PRIVATE)
@@ -199,7 +202,7 @@ class Session(private val context: Context, private val profile: String, private
         while (!loaded) delay(500)
         delay(2500)
         repeat(30) {
-            val data = runScript(scripts.getValue("tasks"))
+            val data = runScript(script("tasks"))
             if (data?.optBoolean("ok") == true) {
                 val rows = data.getJSONArray("tasks")
                 return@withTimeoutOrNull List(rows.length()) { i ->
@@ -218,7 +221,7 @@ class Session(private val context: Context, private val profile: String, private
         ready = false
         error = ""
         val start = generation
-        val js = scripts.getValue("main_chat").replace("__ACTION__", if (new) "new" else "main")
+        val js = script("main_chat").replace("__ACTION__", if (new) "new" else "main")
         try {
             repeat(8) {
                 if (!samePage(start)) return false
@@ -254,7 +257,7 @@ class Session(private val context: Context, private val profile: String, private
             error = "Periksa draf yang sudah ada di halaman Muse."
             return false
         }
-        val js = scripts.getValue("send").replace("__APPEND__", "false")
+        val js = script("send").replace("__APPEND__", "false")
             .replace("__TEXT__", JSONObject.quote(text))
         return runScript(js)?.optBoolean("ok") == true
     }
@@ -322,7 +325,7 @@ class Session(private val context: Context, private val profile: String, private
             if (!fill(text)) return false
             delay(400)
             if (!samePage(start) || !ready || thread != target ||
-                runScript(scripts.getValue("submit"))?.optBoolean("ok") != true) return false
+                runScript(script("submit"))?.optBoolean("ok") != true) return false
             // Jangan mengirim ulang jika klik berhasil tetapi pesan belum muncul.
             repeat(20) {
                 delay(500)

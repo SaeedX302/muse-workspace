@@ -113,12 +113,16 @@ private fun ColumnScope.GroupRoom(group: Group, accounts: List<Account>, prefs: 
     var job by remember { mutableStateOf<Job?>(null) }
     val running = job != null
     val results = remember { mutableStateListOf<Result>() }
+    val export = rememberExport()
     val sessions = remember { mutableStateMapOf<String, Session>() }
     val state = rememberLazyListState()
     LaunchedEffect(results.size) { if (results.isNotEmpty()) state.scrollToItem(results.lastIndex) }
     Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         TextButton(close) { Text("Semua grup") }
         Text(group.name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+        if (results.isNotEmpty() && !running) TextButton({
+            export(results.map { it.label to it.text })
+        }) { Text("Ekspor") }
     }
     Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp)) {

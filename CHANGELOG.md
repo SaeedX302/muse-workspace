@@ -2,6 +2,13 @@
 
 Semua perubahan penting Muse Workspace dicatat di sini. Susunannya mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/), dan nomor versinya mengikuti [Semantic Versioning](https://semver.org/lang/id/).
 
+## Android 0.1.0-beta01 - 2026-12-20
+
+- Kartu Premium mengikuti warna dan ilustrasi api di web selama 14 hari pertama.
+- Cadangan Android terenkripsi, pratinjau pemulihan dan ekspor teks ke Markdown.
+- Skrip Muse dimuat saat diperlukan dan dipakai bersama antarsesi. Pemeriksaan chat lebih jarang saat tidak aktif.
+- Build beta menonaktifkan debugging dan mempertahankan sertifikat uji alfa untuk migrasi.
+
 ## [0.3.0] - 2026-12-19
 
 ### Ditambahkan

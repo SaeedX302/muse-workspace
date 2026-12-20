@@ -4,6 +4,34 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PolicyTest {
+    @Test fun eksporTidakMemotongDaftar() {
+        val rows = List(190) { "Muse" to "Contoh $it" }
+        val result = markdown(rows)
+        assertEquals(rows.size, result.lineSequence().count { it == "## Muse" })
+        assertTrue(result.contains("Riwayat dapat terpotong"))
+        assertTrue(result.trimEnd().endsWith("Contoh 189"))
+    }
+    @Test fun cadanganAndroid() {
+        val first = SavedAccount("A", "tim", true)
+        val second = SavedAccount("B", "", false)
+        val entry = Entry(false, "Contoh", "Teks".repeat(20000))
+        val data = Archive(listOf(first, second), listOf(SavedGroup("Grup", listOf("A", "B"))),
+            listOf(entry, Entry(true, "Skill", "Isi", "Deskripsi")))
+        val key = java.util.UUID.randomUUID().toString().toCharArray()
+        val sealed = data.seal(key)
+        val restored = openArchive(sealed.inputStream(), key)
+        assertEquals(data.accounts, restored.accounts)
+        assertEquals(data.groups, restored.groups)
+        assertEquals(data.entries.map { it.body }, restored.entries.map { it.body })
+        val merged = restored.additions(listOf("a"), emptyList(), listOf(entry))
+        assertEquals(listOf(second), merged.accounts)
+        assertTrue(merged.groups.isEmpty())
+        assertEquals("Skill", merged.entries.single().name)
+        assertTrue(runCatching { openArchive(sealed.inputStream(), key.reversedArray()) }.isFailure)
+        sealed[sealed.lastIndex] = (sealed.last().toInt() xor 1).toByte()
+        assertTrue(runCatching { openArchive(sealed.inputStream(), key) }.isFailure)
+        assertTrue(runCatching { openArchive(byteArrayOf(0).inputStream(), key) }.isFailure)
+    }
     @Test fun tautanProduk() {
         assertTrue(validProduct("https://lynk.id/nrcois/produk-1"))
         for (url in listOf("http://lynk.id/nrcois/a", "https://lynk.id.example/nrcois/a",

@@ -86,15 +86,19 @@ Di browser yang sudah terhubung, buka [localhost:7878](http://localhost:7878). G
 
 ## Android mandiri
 
-Versi alfa untuk Android 9 atau lebih baru ini terhubung langsung ke Muse tanpa laptop atau Tailscale. Daftar akun, kuota, dan chat teks menggunakan Kotlin dan Jetpack Compose. Login dan halaman Muse berjalan di Android System WebView. Gunakan versi WebView terbaru. Login penyedia tertentu bisa menolak browser tertanam.
+[Unduh APK Android 0.1.0-beta01](https://github.com/ncholis/muse-workspace/releases/download/android-v0.1.0-beta01/MuseWorkspace-beta.apk) · [Catatan rilis dan SHA-256](https://github.com/ncholis/muse-workspace/releases/tag/android-v0.1.0-beta01)
+
+Versi beta untuk Android 9 atau lebih baru ini terhubung langsung ke Muse tanpa laptop atau Tailscale. Daftar akun, kuota, dan chat teks menggunakan Kotlin dan Jetpack Compose. Login dan halaman Muse berjalan di Android System WebView. Gunakan versi WebView terbaru. Login penyedia tertentu bisa menolak browser tertanam.
+
+Untuk memperbarui dari alfa, pasang APK beta di atas aplikasi yang ada. Beta memakai sertifikat uji yang sama dengan alfa dari pembuat yang sama. Jika Android menolak karena tanda tangan berbeda, jangan hapus versi lama sebelum menyimpan data yang dibutuhkan. Build dari komputer lain biasanya memakai sertifikat berbeda.
 
 Untuk membuat APK uji dari root repositori di Windows, siapkan JDK 17 atau 21, Android SDK Platform 35, Build Tools 35.0.0, dan arahkan `ANDROID_HOME` ke SDK.
 
 ```powershell
-.\android\gradlew.bat -p android assembleDebug testDebugUnitTest
+.\android\gradlew.bat -p android assembleBeta testBetaUnitTest
 ```
 
-1. Pasang `android/build/outputs/apk/debug/MuseWorkspace-debug.apk` di HP uji. Ini build debug untuk pengujian lokal.
+1. Pasang `android/build/outputs/apk/beta/MuseWorkspace-beta.apk` di HP uji.
 2. Pilih **Tambah**, beri nama lokal, lalu masuk di halaman Muse. Pilih obrolan yang diinginkan.
 3. Ketuk **Buka chat** saat tersedia. Mode teks membaca hingga 80 pesan terakhir yang dimuat. Menu tiga titik membuka **Obrolan baru**, **Obrolan utama**, dan **Muat ulang**. Ketuk **Lihat Muse** untuk melihat media, memilih obrolan lain, atau meninjau permintaan izin.
 4. Kembali ke **Akun** untuk mencari nama atau tag, menyaring akun, mengurutkan sisa kuota, atau memperbarui semua akun. Buka menu tiga titik untuk melihat detail kuota, menyematkan akun, atau mengubah nama dan tag. **Pakai akun terbaik** memakai data kuota terakhir. Penambahan akun kedua memerlukan dukungan profil terpisah di WebView.
@@ -112,6 +116,14 @@ Draf mode teks tersimpan sementara di memori. Draf bisa hilang ketika proses apl
 - Pilih **⋮ → Lanjut di akun lain** untuk meninjau hingga 12 pesan teks terakhir dengan batas 8.000 karakter. Hapus informasi yang tidak ingin dibawa, pilih akun yang sudah masuk, lalu ketuk **Buka akun**. Pilih obrolan tujuan dan tekan **Sisipkan** untuk menambahkannya ke draf. Lampiran tidak ikut dipindahkan.
 
 Sesi dan prompt Windows tidak disalin. Untuk keluar, gunakan menu Muse. Menghapus data aplikasi Android menghapus sesi, nama akun, skill dan prompt lokal di HP. Login, pembacaan kuota, impor skill, dan pengiriman prompt di obrolan baru sudah diuji di Android 16. Pemindahan konteks antara dua akun aktif masih perlu diuji.
+
+### Cadangan dan ekspor di Android
+
+1. Masuk ke **Setelan → Cadangkan**, pilih lokasi berkas, lalu tetapkan kata sandi minimal 10 karakter. Simpan kata sandi secara terpisah karena aplikasi tidak dapat meresetnya.
+2. Cadangan Android terenkripsi berisi nama akun, tag, sematan, grup, skill dan prompt. Sesi login, draf, riwayat dan lampiran tidak ikut. Format ini khusus Android dengan batas sekitar 8 MB. Cadangan Windows memakai format lain.
+3. Di HP tujuan, pilih **Pulihkan**, buka berkas, masukkan kata sandi, dan periksa jumlah data yang akan ditambahkan. Ketuk **Tambahkan**. Nama yang sudah ada dilewati. Grup hanya dipulihkan jika semua anggotanya merupakan profil baru. Masuk kembali ke setiap akun baru.
+
+Untuk menyalin teks, pilih **⋮ → Ekspor** di chat atau **Ekspor** di ruang grup. Berkas Markdown tidak dienkripsi. Chat memuat hingga 80 pesan terakhir yang tersedia dan grup hanya menyertakan hasil selama ruang itu terbuka. Periksa jumlah pesan sebelum mengandalkan hasil ekspor.
 
 ### Grup, tugas dan notifikasi Android
 

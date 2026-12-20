@@ -50,7 +50,7 @@ fun SharedPreferences.account(id: String) = Account(
 @Composable
 fun ColumnScope.Dashboard(ids: List<String>, prefs: SharedPreferences, multi: Boolean,
     dark: Boolean, toggle: () -> Unit, tab: Int, showTab: (Int) -> Unit,
-    add: () -> Unit, open: (String, Boolean) -> Unit) {
+    refreshed: () -> Unit, add: () -> Unit, open: (String, Boolean) -> Unit) {
     val c = MaterialTheme.colorScheme
     val t = MaterialTheme.typography
     var query by rememberSaveable { mutableStateOf("") }
@@ -121,6 +121,8 @@ fun ColumnScope.Dashboard(ids: List<String>, prefs: SharedPreferences, multi: Bo
             }
             HorizontalDivider()
             AlertsSetting(prefs)
+            HorizontalDivider()
+            Backup(prefs, refreshed)
             HorizontalDivider()
             Text("Muse Workspace untuk Android", Modifier.padding(top = 20.dp), style = t.titleMedium)
             val ctx = LocalContext.current

@@ -8,6 +8,13 @@ import androidx.compose.foundation.lazy.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.*
@@ -18,13 +25,14 @@ import javax.net.ssl.HttpsURLConnection
 
 private const val STORE = "https://lynk.id/nrcois"
 private const val SOURCE = "https://raw.githubusercontent.com/ncholis/muse-workspace/main/produk.json"
-private data class Product(val name: String, val kind: String, val details: String, val url: String, val fresh: Boolean)
+private data class Product(val name: String, val kind: String, val details: String, val url: String, val added: LocalDate?) {
+    val fresh = added != null && added in LocalDate.now().minusDays(13)..LocalDate.now()
+}
 
 fun validProduct(url: String) = Regex("https://lynk[.]id/nrcois/[a-zA-Z0-9_-]+/?").matches(url)
 
 private fun catalog(text: String): List<Product> {
     val items = JSONArray(text)
-    val today = LocalDate.now()
     return (0 until items.length()).mapNotNull { i ->
         val p = items.optJSONObject(i) ?: return@mapNotNull null
         val url = p.optString("url")
@@ -32,7 +40,7 @@ private fun catalog(text: String): List<Product> {
         if (!validProduct(url) || title.isEmpty()) return@mapNotNull null
         val date = runCatching { LocalDate.parse(p.optString("added")) }.getOrNull()
         Product(title, p.optString("type", "Produk"), p.optString("description"), url,
-            date != null && date in today.minusDays(13)..today)
+            date)
     }.sortedByDescending { it.fresh }
 }
 
@@ -88,12 +96,29 @@ fun Products() {
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(vertical = 12.dp)) {
         item { Text("Produk premium", style = MaterialTheme.typography.titleMedium) }
         items(products) { p ->
-            Surface(shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(p.kind + if (p.fresh) "  ·  Baru" else "", color = MaterialTheme.colorScheme.primary)
-                    Text(p.name, style = MaterialTheme.typography.titleLarge)
-                    if (p.details.isNotBlank()) Text(p.details)
-                    Button({ visit(p.url) }) { Text("Lihat & beli") }
+            val dark = MaterialTheme.colorScheme.background.luminance() < .5f
+            val muted = if (p.fresh) Color(0xFFFFE6D6) else if (dark) Color(0xFFA7ADA5) else Color(0xFF676B64)
+            Surface(shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth(),
+                color = if (p.fresh) Color(0xFFA83A16) else if (dark) Color(0xFF2B2E2B) else Color(0xFFEFEFEB),
+                contentColor = if (p.fresh) Color.White else MaterialTheme.colorScheme.onSurface) {
+                BoxWithConstraints {
+                    val flame = p.fresh && maxWidth >= 280.dp
+                    if (flame) Image(painterResource(R.drawable.flame), null,
+                        Modifier.align(Alignment.BottomEnd).offset((-14).dp, 6.dp).height(124.dp))
+                    Column(Modifier.padding(22.dp)) {
+                        Text(p.name, style = if (p.fresh) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.ExtraBold)
+                        if (p.details.isNotBlank()) Text(p.details, Modifier.padding(top = 8.dp, end = if (flame) 92.dp else 0.dp), color = muted)
+                        Column(Modifier.padding(end = if (flame) 90.dp else 0.dp)) {
+                            val date = p.added?.format(java.time.format.DateTimeFormatter.ofPattern("d MMM", java.util.Locale.forLanguageTag("id")))
+                            Text(if (p.fresh) "${p.kind} baru, masuk $date" else p.kind,
+                                Modifier.padding(top = 8.dp, bottom = 20.dp), style = MaterialTheme.typography.bodyMedium, color = muted)
+                            if (p.fresh) Button({ visit(p.url) }, shape = RoundedCornerShape(9.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color(0xFF7D270B))) {
+                                Text("Lihat & beli")
+                            } else OutlinedButton({ visit(p.url) }) { Text("Lihat & beli") }
+                        }
+                    }
                 }
             }
         }
