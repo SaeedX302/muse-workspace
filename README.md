@@ -9,9 +9,11 @@
 </p>
 
 <p align="center">
-  <a href="#instalasi-windows"><strong>Instalasi Windows</strong></a> &nbsp; · &nbsp;
+  <a href="#perbandingan-fitur"><strong>Bandingkan fitur</strong></a> &nbsp; · &nbsp;
+  <a href="#instalasi-windows">Windows</a> &nbsp; · &nbsp;
+  <a href="#android-mandiri">APK Android</a> &nbsp; · &nbsp;
   <a href="#akun-pertama">Akun pertama</a> &nbsp; · &nbsp;
-  <a href="#akses-dari-hp">Akses dari HP</a> &nbsp; · &nbsp;
+  <a href="#akses-dari-hp">Browser HP</a> &nbsp; · &nbsp;
   <a href="#backup-dan-privasi">Backup dan privasi</a> &nbsp; · &nbsp;
   <a href="#solusi-cepat">Solusi cepat</a>
 </p>
@@ -22,18 +24,54 @@
   <sub>Tema terang di laptop dan tema gelap di HP. Semua akun dan percakapan dalam gambar adalah contoh.</sub>
 </p>
 
-Di Windows, sesi setiap akun [Muse](https://muse.ai) tersimpan terpisah di laptop. Akses lewat browser HP memerlukan laptop yang menyala. [Android mandiri](#android-mandiri) menyimpan sesi sendiri di HP dan masih dalam tahap uji.
+## Perbandingan fitur
 
-## Yang bisa Anda lakukan
+Pilih **Windows** untuk menggabungkan [Muse](https://muse.ai) dengan AI lain di grup atau mengatur VPN berbeda untuk tiap akun. Pilih **APK Android** untuk memakai Muse langsung di HP saat laptop mati.
 
-| Kebutuhan | Cara memakai |
-| --- | --- |
-| Memilih akun | Cari nama atau tag, saring berdasarkan status login, atau tekan **Sisa kuota** untuk mengurutkan akun. **Pakai akun terbaik** membuka akun dengan kuota paket terbanyak. Jika semua paket habis, aplikasi membandingkan kuota tambahan. |
-| Mengobrol | **Tampilan asli** menampilkan halaman Muse beserta gambar dan tombol. **Mode teks** lebih hemat data dan memudahkan penyalinan. |
-| Melanjutkan percakapan | **Lanjut di akun lain** menyiapkan konteks terakhir. Periksa isinya sebelum menekan **Kirim**. |
-| Membandingkan jawaban | Buat **Grup** dan pilih **Serentak**, **Tinjau**, atau **Estafet**. Anda juga bisa menambahkan Claude Code, Codex, atau API kompatibel OpenAI. |
-| Mengulang pekerjaan | Simpan **Prompt cepat**, gunakan berkas `SKILL.md`, dan buka **Tugas** untuk melihat jadwal dari semua akun. |
-| Memantau hasil | Aktifkan notifikasi Windows dan ekspor percakapan akun atau grup ke Markdown. Gambar dan lampiran tidak disertakan. |
+| Unduhan | Versi | Persyaratan |
+| --- | --- | --- |
+| [Installer Windows (.exe)](https://github.com/ncholis/muse-workspace/releases/download/v0.3.0/muse-workspace_0.3.0_x64-setup.exe) | [0.3.0](https://github.com/ncholis/muse-workspace/releases/tag/v0.3.0) | Windows 10 atau 11 x64, WebView2 |
+| [Aplikasi Android (.apk)](https://github.com/ncholis/muse-workspace/releases/download/android-v0.1.0-beta02/MuseWorkspace-beta.apk) | [0.1.0-beta02](https://github.com/ncholis/muse-workspace/releases/tag/android-v0.1.0-beta02) | Android 9 ke atas, Android System WebView |
+
+**Ingin memakai sesi laptop di HP?** Gunakan [browser HP lewat Tailscale](#akses-dari-hp) dan biarkan laptop menyala. APK menyimpan sesi sendiri. Akun, prompt, dan skill tidak otomatis tersinkron antarperangkat.
+
+### Akun dan percakapan
+
+| Fitur | Windows | APK Android |
+| --- | --- | --- |
+| Beberapa akun dengan sesi terpisah | ✅ Ada | ✅ Perlu WebView yang mendukung beberapa profil |
+| Cari akun, filter, tag, dan sematan | ✅ Ada | ✅ Pencarian dan filter muncul saat ada beberapa akun |
+| Sisa kuota dan pemilihan akun terbaik | ✅ Ada | ✅ Ada |
+| Berpindah akun saat chat | Pilih akun di panel kiri | Ketuk nama akun di atas chat |
+| Mode teks dan halaman asli Muse | ✅ Ada | ✅ Ada |
+| Lanjut di akun lain dengan konteks | ✅ Ada | ✅ Ada, tinjau draf sebelum mengirim |
+| Foto dan dokumen | Lewat halaman Muse di laptop | Ketuk **+** di kolom pesan, lalu periksa di halaman Muse |
+| Ekspor teks ke Markdown | Chat dan grup | Hingga 80 pesan chat yang dimuat atau hasil grup selama ruang terbuka |
+
+### Grup, skill, dan tugas
+
+| Fitur | Windows | APK Android |
+| --- | --- | --- |
+| Grup Serentak, Tinjau, dan Estafet | ✅ Ada | ✅ Dua atau tiga akun Muse |
+| Diskusi lanjutan otomatis | Satu hingga tiga putaran | — Belum ada |
+| Claude Code, Codex, dan API kompatibel OpenAI di grup | ✅ Ada | — Belum ada |
+| Prompt cepat dan impor `SKILL.md` | ✅ Ada | ✅ Ada |
+| Pindai folder untuk mengimpor banyak skill | ✅ Ada | — Impor satu berkas per kali |
+| Katalog produk Premium | ✅ Ada | ✅ Ada |
+| Lihat jadwal tugas Muse | ✅ Ada | ✅ Ada |
+| Notifikasi | Notifikasi Windows | Saat sesi chat atau putaran grup aktif |
+
+### VPN dan penyimpanan
+
+| Fitur | Windows | APK Android |
+| --- | --- | --- |
+| WireGuard khusus Muse | ✅ Ada | ✅ Eksperimental, satu jalur untuk semua akun |
+| Proxy dan pilihan VPN per akun | ✅ Ada | — Belum ada |
+| Pemeriksaan negara tujuan VPN | ✅ Ada | — Belum ada |
+| Cadangan terenkripsi | Akun, sesi login, skill, dan prompt | Nama akun, tag, sematan, grup, skill, dan prompt |
+| Pemulihan sesi login dari cadangan | ✅ Ada | — Masuk kembali setelah pemulihan |
+
+Format cadangan Windows dan Android berbeda. Lihat [panduan cadangan Windows](#backup-dan-privasi) atau [panduan cadangan Android](#cadangan-dan-ekspor-di-android) sebelum pindah perangkat.
 
 ## Instalasi Windows
 
@@ -114,7 +152,7 @@ Draf mode teks tersimpan sementara di memori. Draf bisa hilang ketika proses apl
 2. Ketuk **Akun → Atur VPN → Pilih berkas WireGuard**. Tinjau konfirmasi, lalu setujui permintaan Android. VPN lain di HP bisa terputus. Hanya aplikasi Muse Workspace yang masuk ke jalur ini. Browser eksternal tidak ikut.
 3. Tunggu **VPN aktif**. Aplikasi memeriksa jaringan VPN, resolusi nama Muse dan respons WireGuard. Jika gagal atau koneksi terputus, akses akun, grup dan tugas dijeda. Pilih ulang berkas untuk menyambungkan kembali. Untuk keluar, ketuk **Putuskan dan jeda Muse**, lalu **Gunakan jaringan biasa** dan konfirmasi.
 
-Konfigurasi hanya dipakai di memori dan tidak disertakan dalam cadangan. Setelah proses berhenti, pilih kembali berkas sebelum melanjutkan. Mode ini masih eksperimental. Semua akun memakai satu jalur. Proxy, pilihan jalur per akun dan verifikasi negara seperti di Windows belum tersedia di Android.
+Konfigurasi hanya dipakai di memori dan tidak disertakan dalam cadangan. Setelah proses berhenti, pilih kembali berkas sebelum melanjutkan. Koneksi WireGuard berhasil diuji pada satu HP. Mode ini masih eksperimental. Semua akun memakai satu jalur. Proxy, pilihan jalur per akun dan verifikasi negara seperti di Windows belum tersedia di Android.
 
 ### Skills dan prompt di Android
 
@@ -142,7 +180,7 @@ Untuk menyalin teks, pilih **⋮ → Ekspor** di chat atau **Ekspor** di ruang g
 
 ## Akses dari HP
 
-Untuk mengakses sesi yang ada di laptop, gunakan browser HP melalui jaringan pribadi Tailscale.
+Langkah ini khusus untuk membuka sesi laptop melalui browser HP. Jika Anda memakai [APK Android](#android-mandiri), lewati bagian ini.
 
 1. Pasang [Tailscale](https://tailscale.com/download) di laptop dan HP. Masuk dengan akun yang sama dan aktifkan koneksi di kedua perangkat.
 2. Di [pengaturan DNS Tailscale](https://login.tailscale.com/admin/dns), aktifkan **MagicDNS** dan **HTTPS Certificates**. Nama laptop akan tercatat di log sertifikat publik. Ganti dulu namanya jika mengandung informasi pribadi.
