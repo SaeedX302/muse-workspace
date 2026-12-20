@@ -22,7 +22,7 @@
   <sub>Tema terang di laptop dan tema gelap di HP. Semua akun dan percakapan dalam gambar adalah contoh.</sub>
 </p>
 
-Sesi setiap akun [Muse](https://muse.ai) tersimpan terpisah di laptop. Saat membuka ruang kerja dari HP, biarkan laptop menyala dan aplikasi berjalan.
+Di Windows, sesi setiap akun [Muse](https://muse.ai) tersimpan terpisah di laptop. Akses lewat browser HP memerlukan laptop yang menyala. [Android mandiri](#android-mandiri) menyimpan sesi sendiri di HP dan masih dalam tahap uji.
 
 ## Yang bisa Anda lakukan
 
@@ -84,9 +84,26 @@ Perubahan tiap versi ada di [CHANGELOG.md](CHANGELOG.md). Rilis belum tentu memu
 
 Di browser yang sudah terhubung, buka [localhost:7878](http://localhost:7878). Gunakan menu **⋯** pada akun untuk mengganti nama, menyematkan akun, login ulang, atau mengekspor obrolan.
 
+## Android mandiri
+
+Versi alfa untuk Android 9 atau lebih baru ini terhubung langsung ke Muse tanpa laptop atau Tailscale. Daftar akun, kuota, dan chat teks menggunakan Kotlin dan Jetpack Compose. Login dan halaman Muse berjalan di Android System WebView. Gunakan versi WebView terbaru. Login penyedia tertentu bisa menolak browser tertanam.
+
+Untuk membuat APK uji dari root repositori di Windows, siapkan JDK 17 atau 21, Android SDK Platform 35, Build Tools 35.0.0, dan arahkan `ANDROID_HOME` ke SDK.
+
+```powershell
+.\android\gradlew.bat -p android assembleDebug testDebugUnitTest
+```
+
+1. Pasang `android/build/outputs/apk/debug/MuseWorkspace-debug.apk` di HP uji. Ini build debug untuk pengujian lokal.
+2. Pilih **Tambah akun**, beri nama lokal, lalu masuk di halaman Muse. Pilih obrolan yang diinginkan.
+3. Ketuk **Buka chat** saat tersedia. Mode teks membaca hingga 80 pesan terakhir yang dimuat. Buka **Halaman Muse** untuk melihat media, memilih obrolan lain, atau meninjau permintaan izin.
+4. Kembali ke **Akun** untuk melihat sisa kuota terakhir. Penambahan akun kedua memerlukan dukungan profil terpisah di WebView.
+
+Sesi dan prompt Windows tidak disalin. Untuk keluar, gunakan menu Muse. Menghapus data aplikasi Android menghapus semua sesi dan nama lokal di HP. Login, kuota, dan pengiriman pesan di perangkat asli masih perlu diuji.
+
 ## Akses dari HP
 
-Gunakan browser HP melalui jaringan pribadi Tailscale. Aplikasi Android khusus belum tersedia.
+Untuk mengakses sesi yang ada di laptop, gunakan browser HP melalui jaringan pribadi Tailscale.
 
 1. Pasang [Tailscale](https://tailscale.com/download) di laptop dan HP. Masuk dengan akun yang sama dan aktifkan koneksi di kedua perangkat.
 2. Di [pengaturan DNS Tailscale](https://login.tailscale.com/admin/dns), aktifkan **MagicDNS** dan **HTTPS Certificates**. Nama laptop akan tercatat di log sertifikat publik. Ganti dulu namanya jika mengandung informasi pribadi.
