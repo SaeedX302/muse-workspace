@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.*
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -211,7 +212,7 @@ fun ColumnScope.Dashboard(ids: List<String>, prefs: SharedPreferences, multi: Bo
                         open(last.id, true)
                     } else showSettings(i == 2)
                 }.padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(listOf(Icons.Default.List, Icons.Default.Email, Icons.Default.Settings)[i], null, tint = ink)
+                    Icon(listOf(Icons.AutoMirrored.Filled.List, Icons.Default.Email, Icons.Default.Settings)[i], null, tint = ink)
                     Text(title, style = t.labelSmall, color = ink)
                 }
             }

@@ -13,11 +13,11 @@ import org.json.JSONObject
 import org.json.JSONTokener
 import kotlin.coroutines.resume
 
-data class Message(val user: Boolean, val text: String)
+data class Message(val user: Boolean, val text: String, val id: String)
 
 @SuppressLint("SetJavaScriptEnabled")
 class Session(private val context: Context, private val profile: String, private var openChat: Boolean, val saveQuota: (String) -> Unit) {
-    private val scripts = listOf("quota", "read_chat", "send", "submit").associateWith {
+    private val scripts = listOf("quota", "read_chat", "send", "submit", "main_chat").associateWith {
         context.assets.open("$it.js").bufferedReader().use { reader -> reader.readText() }
     }
     var messages by mutableStateOf(emptyList<Message>())
@@ -28,7 +28,15 @@ class Session(private val context: Context, private val profile: String, private
     var error by mutableStateOf("")
     var loading by mutableStateOf(true)
     var needsLogin by mutableStateOf(false)
-    private var generation = 0
+    var generation = 0
+        private set
+    var switching by mutableStateOf(false)
+    var thread by mutableStateOf("")
+        private set
+    private var emptyThread = java.util.UUID.randomUUID().toString()
+
+    fun samePage(start: Int) = start == generation && loaded && allowed(page.url, true)
+
     private var loaded = false
 
     val page = WebView(context).apply {
@@ -55,6 +63,8 @@ class Session(private val context: Context, private val profile: String, private
                 needsLogin = false
                 loaded = false
                 ready = false
+                thread = ""
+                emptyThread = java.util.UUID.randomUUID().toString()
                 messages = emptyList()
                 status = "Memuat…"
                 error = ""
@@ -103,13 +113,13 @@ class Session(private val context: Context, private val profile: String, private
         val read = scripts.getValue("read_chat").replace("__LIMIT__", "80")
         while (true) {
             delay(1500)
-            if (!loaded) continue
+            if (!loaded || switching) continue
             if (lastPage != generation) {
                 lastPage = generation
                 nextQuota = 0
             }
             val chat = if (onlyQuota) null else runScript(read)
-            if (generation != lastPage) continue
+            if (generation != lastPage || switching) continue
             needsLogin = chat?.optBoolean("loggedIn", true) == false
             if (needsLogin) {
                 openChat = false
@@ -123,9 +133,17 @@ class Session(private val context: Context, private val profile: String, private
                     openChat = false
                 }
                 val rows = chat.optJSONArray("messages")
+                val previous = messages.lastOrNull()?.id
                 messages = (0 until (rows?.length() ?: 0)).mapNotNull {
                     val m = rows?.optJSONObject(it) ?: return@mapNotNull null
-                    Message(m.optString("role") == "user", m.optString("text"))
+                    Message(m.optString("role") == "user", m.optString("text"), m.optString("id"))
+                }
+                // Pertahankan draf saat batas 80 pesan menggeser pesan pertama.
+                if (previous.isNullOrEmpty() || messages.none { it.id == previous }) {
+                    if (messages.isEmpty() && !previous.isNullOrEmpty()) {
+                        emptyThread = java.util.UUID.randomUUID().toString()
+                    }
+                    thread = messages.firstOrNull()?.id?.takeIf { it.isNotBlank() } ?: emptyThread
                 }
                 if (chat.optBoolean("working") || chat.optBoolean("pendingApproval")) ready = false
                 status = when {
@@ -157,16 +175,124 @@ class Session(private val context: Context, private val profile: String, private
         }
     }
 
+    suspend fun switchChat(new: Boolean) {
+        if (sending || switching || !loaded) return
+        switching = true
+        ready = false
+        error = ""
+        val start = generation
+        val js = scripts.getValue("main_chat").replace("__ACTION__", if (new) "new" else "main")
+        try {
+            repeat(8) {
+                if (!samePage(start)) return
+                val result = runScript(js) ?: return@repeat
+                if (result.optBoolean("ok")) {
+                    messages = emptyList()
+                    thread = ""
+                    emptyThread = java.util.UUID.randomUUID().toString()
+                    delay(2200)
+                    return
+                }
+                delay(600)
+            }
+            original = true
+            error = "Pilih obrolan langsung di halaman Muse."
+        } finally {
+            switching = false
+        }
+    }
+
+    private suspend fun fill(text: String): Boolean {
+        val current = runScript("""
+            (() => {
+              const editor = [...document.querySelectorAll('textarea,[contenteditable=true],[role=textbox]')]
+                .filter(e => !e.disabled && !e.readOnly && e.getBoundingClientRect().width >= 80)
+                .sort((a,b) => b.getBoundingClientRect().bottom - a.getBoundingClientRect().bottom)[0];
+              const value = (editor?.value ?? editor?.innerText ?? '').trim();
+              return JSON.stringify({ safe: !value || value === ${JSONObject.quote(text.trim())} });
+            })()
+        """.trimIndent())
+        if (current?.optBoolean("safe") != true) {
+            error = "Periksa draf yang sudah ada di halaman Muse."
+            return false
+        }
+        val js = scripts.getValue("send").replace("__APPEND__", "false")
+            .replace("__TEXT__", JSONObject.quote(text))
+        return runScript(js)?.optBoolean("ok") == true
+    }
+
+    suspend fun attach(text: String) {
+        if (!ready || sending || switching) return
+        val start = generation
+        sending = true
+        error = ""
+        try {
+            original = true
+            delay(250)
+            if (!samePage(start)) return
+            if (text.isNotBlank() && !fill(text)) {
+                if (error.isEmpty()) error = "Draf masih ada di chat teks. Salin ke Muse sebelum mengirim."
+                return
+            }
+            val js = """
+                (() => {
+                  const file = [...document.querySelectorAll('input[type=file]:not(:disabled)')]
+                    .find(e => e.parentElement.querySelector('textarea,[contenteditable=true]'));
+                  if (!file) return JSON.stringify({ok:false});
+                  // Android memerlukan ketukan pengguna di dokumen untuk membuka pemilih.
+                  document.getElementById('mw-attachment')?.remove();
+                  const dialog = document.createElement('dialog');
+                  dialog.id = 'mw-attachment';
+                  dialog.style.cssText = 'margin:auto;padding:22px;border:0;border-radius:20px;width:min(85vw,340px);background:#202522;color:#fff;font:16px/1.5 system-ui;box-shadow:0 10px 40px #0005';
+                  const label = document.createElement('strong');
+                  label.textContent = 'Lampiran Muse';
+                  const note = document.createElement('p');
+                  note.style.cssText = 'color:#dee7e3;margin:10px 0 18px;font-size:14px';
+                  note.textContent = 'Muse dapat langsung mengunggah berkas yang dipilih. Periksa pratinjau sebelum mengirim.';
+                  dialog.append(label, note);
+                  for (const pick of [true, false]) {
+                    const button = document.createElement('button');
+                    button.type = 'button';
+                    button.style.cssText = 'width:100%;min-height:48px;border-radius:12px;font-weight:600;color:white;background:' + (pick ? '#176853' : 'transparent');
+                    button.textContent = pick ? 'Pilih berkas' : 'Batal';
+                    button.onclick = () => {
+                      dialog.close();
+                      if (pick && file.isConnected) file.click();
+                    };
+                    dialog.append(button);
+                  }
+                  dialog.onclose = () => dialog.remove();
+                  document.body.append(dialog);
+                  dialog.showModal();
+                  return JSON.stringify({ok:true});
+                })()
+            """.trimIndent()
+            if (samePage(start) && runScript(js)?.optBoolean("ok") != true)
+                error = "Gunakan tombol lampiran di halaman Muse."
+        } finally {
+            sending = false
+        }
+    }
+
     suspend fun send(text: String): Boolean {
-        if (!ready || sending || text.isBlank()) return false
+        if (!ready || sending || switching || text.isBlank()) return false
         sending = true
         val start = generation
+        val before = messages.map { it.id }.toSet()
+        val target = thread
         return try {
-            val fill = scripts.getValue("send").replace("__APPEND__", "false")
-                .replace("__TEXT__", JSONObject.quote(text))
-            if (runScript(fill)?.optBoolean("ok") != true) return false
+            if (!fill(text)) return false
             delay(400)
-            generation == start && ready && runScript(scripts.getValue("submit"))?.optBoolean("ok") == true
+            if (!samePage(start) || !ready || thread != target ||
+                runScript(scripts.getValue("submit"))?.optBoolean("ok") != true) return false
+            // Jangan mengirim ulang jika klik berhasil tetapi pesan belum muncul.
+            repeat(20) {
+                delay(500)
+                if (!samePage(start)) return false
+                if (messages.any { it.user && it.id.isNotEmpty() && it.id !in before &&
+                        it.text.trim() == text.trim() }) return true
+            }
+            false
         } finally {
             sending = false
         }

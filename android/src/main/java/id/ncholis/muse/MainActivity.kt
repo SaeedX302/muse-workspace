@@ -3,6 +3,13 @@ package id.ncholis.muse
 import android.content.SharedPreferences
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.viewModels
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -17,7 +24,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.text.input.ImeAction
@@ -27,7 +33,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -35,6 +40,7 @@ import kotlinx.coroutines.launch
 import java.util.UUID
 
 class MainActivity : ComponentActivity() {
+    val drafts by viewModels<Drafts>()
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -120,18 +126,26 @@ private fun ColumnScope.Room(id: String, prefs: SharedPreferences, chat: Boolean
         }
     }
     val scope = rememberCoroutineScope()
-    BackHandler(onBack = close)
+    val drafts = (context as MainActivity).drafts
+    val thread = session.thread
+    var draft by remember(thread) { mutableStateOf(drafts.read(id, thread)) }
+    var menu by remember { mutableStateOf(false) }
+    val busy = session.sending || session.switching
+    AttachmentPicker(session)
+    BackHandler { if (!busy) close() }
     LaunchedEffect(session) { session.observe() }
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
     Surface {
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = close) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Kembali ke akun") }
+            IconButton(onClick = close, enabled = !busy) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Kembali ke akun") }
             Column(Modifier.weight(1f).padding(horizontal = 6.dp)) {
                 Text(prefs.getString(id, "").orEmpty(), style = type.titleMedium,
                     fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(when {
+                    session.switching -> "Membuka obrolan…"
+                    session.sending -> "Memproses…"
                     session.loading -> "Menghubungkan…"
                     session.needsLogin -> "Masuk ke Muse"
                     session.status == "Terhubung" -> quota
@@ -139,18 +153,31 @@ private fun ColumnScope.Room(id: String, prefs: SharedPreferences, chat: Boolean
                 }, style = type.bodySmall, color = colors.onSurfaceVariant)
             }
             if (!session.original || session.ready || session.messages.isNotEmpty()) {
-                TextButton({ session.original = !session.original }, enabled = !session.sending) {
+                TextButton({ session.original = !session.original }, enabled = !busy) {
                     Text(if (session.original) "Buka chat" else "Lihat Muse")
                 }
             }
-            IconButton({ session.page.reload() }, enabled = !session.sending) {
-                Icon(Icons.Default.Refresh, "Muat ulang")
+            Box {
+                IconButton({ menu = true }, enabled = !busy) { Icon(Icons.Default.MoreVert, "Menu obrolan") }
+                DropdownMenu(menu, { menu = false }) {
+                    if (!session.needsLogin && (session.ready || session.messages.isNotEmpty())) {
+                        listOf("Obrolan baru", "Obrolan utama").forEachIndexed { i, label ->
+                            DropdownMenuItem({ Text(label) }, {
+                                menu = false
+                                scope.launch { session.switchChat(i == 0) }
+                            }, enabled = session.ready)
+                        }
+                    }
+                    DropdownMenuItem({ Text("Muat ulang") }, { menu = false; session.page.reload() })
+                }
             }
         }
     }
-    if (session.loading) LinearProgressIndicator(Modifier.fillMaxWidth()) else HorizontalDivider()
-    if (session.error.isNotEmpty()) Text(session.error, Modifier.padding(12.dp), color = MaterialTheme.colorScheme.error)
-    var draft by remember { mutableStateOf("") }
+    if (session.loading || busy) LinearProgressIndicator(Modifier.fillMaxWidth()) else HorizontalDivider()
+    if (session.error.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(session.error, Modifier.weight(1f).padding(12.dp), color = colors.error, style = type.bodyMedium)
+        IconButton({ session.error = "" }) { Icon(Icons.Default.Close, "Tutup pemberitahuan") }
+    }
     Box(Modifier.weight(1f).fillMaxWidth()) {
         AndroidView(factory = { session.page }, modifier = Modifier.fillMaxSize(),
             onRelease = { it.stopLoading(); it.destroy() },
@@ -166,13 +193,15 @@ private fun ColumnScope.Room(id: String, prefs: SharedPreferences, chat: Boolean
         if (!session.original) {
             val state = rememberLazyListState()
             val rows = session.messages
-            LaunchedEffect(rows.size) {
-                if (rows.isNotEmpty()) state.scrollToItem(rows.lastIndex)
+            LaunchedEffect(thread, rows.lastOrNull()?.id) {
+                if (rows.isNotEmpty() && (state.firstVisibleItemIndex == 0 ||
+                        (state.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) >= rows.lastIndex - 1))
+                    state.scrollToItem(rows.lastIndex)
             }
             Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
                 LazyColumn(Modifier.weight(1f).fillMaxWidth(), state, contentPadding = PaddingValues(18.dp),
                     verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                    if (rows.isEmpty()) item { Text("Mulai percakapan dengan Muse.") }
+                    if (rows.isEmpty() && session.ready) item { Text("Mulai percakapan dengan Muse.") }
                     items(rows) { message ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement =
                             if (message.user) Arrangement.End else Arrangement.Start) {
@@ -190,18 +219,35 @@ private fun ColumnScope.Room(id: String, prefs: SharedPreferences, chat: Boolean
                         }
                     }
                 }
-                Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(draft, { draft = it }, Modifier.weight(1f), maxLines = 5,
-                        enabled = !session.sending, placeholder = { Text("Tulis pesan") })
-                    Spacer(Modifier.width(8.dp))
-                    FilledIconButton(enabled = draft.isNotBlank() && session.ready && !session.sending,
-                        onClick = {
-                            scope.launch {
-                                session.error = ""
-                                if (session.send(draft)) draft = ""
-                                else session.error = "Pengiriman belum pasti. Periksa halaman Muse sebelum mencoba lagi."
-                            }
-                        }) { Icon(Icons.AutoMirrored.Filled.Send, "Kirim") }
+                Surface(Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    shape = RoundedCornerShape(24.dp), color = colors.background,
+                    border = BorderStroke(1.dp, colors.outlineVariant)) {
+                    Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        IconButton({ scope.launch { session.attach(draft) } }, enabled = session.ready && !busy) {
+                            Icon(Icons.Default.Add, "Lampirkan foto atau berkas")
+                        }
+                        BasicTextField(draft, {
+                            draft = it
+                            drafts.write(id, thread, it)
+                        }, Modifier.weight(1f).padding(vertical = 10.dp).semantics { contentDescription = "Pesan" },
+                            textStyle = type.bodyLarge.copy(color = colors.onBackground),
+                            cursorBrush = SolidColor(colors.primary), maxLines = 5,
+                            enabled = !busy && thread.isNotBlank(),
+                            decorationBox = { field ->
+                                if (draft.isEmpty()) Text("Tulis pesan", color = colors.onSurfaceVariant)
+                                field()
+                            })
+                        FilledIconButton(enabled = draft.isNotBlank() && session.ready && !busy,
+                            onClick = {
+                                scope.launch {
+                                    session.error = ""
+                                    if (session.send(draft)) {
+                                        draft = ""
+                                        drafts.write(id, thread, "")
+                                    } else if (session.error.isEmpty()) session.error = "Pengiriman belum pasti. Periksa halaman Muse sebelum mencoba lagi."
+                                }
+                            }) { Icon(Icons.AutoMirrored.Filled.Send, "Kirim") }
+                    }
                 }
             }
         }

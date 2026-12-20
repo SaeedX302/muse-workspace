@@ -96,8 +96,12 @@ Untuk membuat APK uji dari root repositori di Windows, siapkan JDK 17 atau 21, A
 
 1. Pasang `android/build/outputs/apk/debug/MuseWorkspace-debug.apk` di HP uji. Ini build debug untuk pengujian lokal.
 2. Pilih **Tambah**, beri nama lokal, lalu masuk di halaman Muse. Pilih obrolan yang diinginkan.
-3. Ketuk **Buka chat** saat tersedia. Mode teks membaca hingga 80 pesan terakhir yang dimuat. Ketuk **Lihat Muse** untuk melihat media, memilih obrolan lain, atau meninjau permintaan izin.
+3. Ketuk **Buka chat** saat tersedia. Mode teks membaca hingga 80 pesan terakhir yang dimuat. Menu tiga titik membuka **Obrolan baru**, **Obrolan utama**, dan **Muat ulang**. Ketuk **Lihat Muse** untuk melihat media, memilih obrolan lain, atau meninjau permintaan izin.
 4. Kembali ke **Akun** untuk mencari nama atau tag, menyaring akun, mengurutkan sisa kuota, atau memperbarui semua akun. Buka menu tiga titik untuk melihat detail kuota, menyematkan akun, atau mengubah nama dan tag. **Pakai akun terbaik** memakai data kuota terakhir. Penambahan akun kedua memerlukan dukungan profil terpisah di WebView.
+
+Untuk melampirkan foto atau dokumen, ketuk **+** di samping kolom pesan, lalu **Pilih berkas**. Pilih berkas di Android, lalu periksa lampiran dan teks di halaman Muse sebelum mengirim. Muse dapat mulai mengunggah berkas saat dipilih.
+
+Draf mode teks tersimpan sementara di memori. Draf bisa hilang ketika proses aplikasi berhenti atau riwayat yang dimuat berubah. Jika pengiriman belum pasti, cek halaman Muse sebelum mengirim ulang.
 
 Sesi dan prompt Windows tidak disalin. Untuk keluar, gunakan menu Muse. Menghapus data aplikasi Android menghapus semua sesi dan nama lokal di HP. Login, pembacaan kuota, dan pembukaan chat sudah diuji di Android 16. Pengiriman pesan dari APK masih perlu diuji.
 
