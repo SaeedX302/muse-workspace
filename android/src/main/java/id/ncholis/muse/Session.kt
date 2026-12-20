@@ -2,7 +2,9 @@ package id.ncholis.muse
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.view.ViewGroup.LayoutParams
 import android.webkit.*
+import androidx.core.view.doOnLayout
 import androidx.compose.runtime.*
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
@@ -24,11 +26,15 @@ class Session(context: Context, profile: String, val saveQuota: (String) -> Unit
     var sending by mutableStateOf(false)
     var original by mutableStateOf(true)
     var error by mutableStateOf("")
+    var loading by mutableStateOf(true)
+    var needsLogin by mutableStateOf(false)
     private var generation = 0
     private var loaded = false
 
     val page = WebView(context).apply {
         if (profile != "default") WebViewCompat.setProfile(this, profile)
+        // WebView dengan tinggi WRAP_CONTENT dapat menghitung 100dvh sebagai nol.
+        layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
         settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
@@ -45,6 +51,8 @@ class Session(context: Context, profile: String, val saveQuota: (String) -> Unit
 
             override fun onPageStarted(view: WebView, url: String, icon: android.graphics.Bitmap?) {
                 generation++
+                loading = true
+                needsLogin = false
                 loaded = false
                 ready = false
                 messages = emptyList()
@@ -59,15 +67,19 @@ class Session(context: Context, profile: String, val saveQuota: (String) -> Unit
 
             override fun onPageFinished(view: WebView, url: String) {
                 if (url != view.url) return
+                loading = false
                 loaded = allowed(url, true)
                 if (!loaded) status = "Masuk ke Muse"
             }
 
             override fun onReceivedError(view: WebView, request: WebResourceRequest, e: WebResourceError) {
-                if (request.isForMainFrame) error = "Gagal membuka Muse. Periksa koneksi lalu muat ulang."
+                if (request.isForMainFrame) {
+                    loading = false
+                    error = "Gagal membuka Muse. Periksa koneksi lalu muat ulang."
+                }
             }
         }
-        loadUrl("https://muse.ai/")
+        doOnLayout { loadUrl("https://muse.ai/") }
     }
 
     // Periksa lagi di dokumen tujuan jika navigasi terjadi saat perintah mengantre.
@@ -97,6 +109,12 @@ class Session(context: Context, profile: String, val saveQuota: (String) -> Unit
                 nextQuota = 0
             }
             val chat = runScript(read)
+            if (generation != lastPage) continue
+            needsLogin = chat?.optBoolean("loggedIn", true) == false
+            if (needsLogin) {
+                original = true
+                messages = emptyList()
+            }
             ready = chat != null && (chat.optBoolean("ok") || chat.optBoolean("emptyStart"))
             if (ready && chat != null) {
                 val rows = chat.optJSONArray("messages")
@@ -111,7 +129,7 @@ class Session(context: Context, profile: String, val saveQuota: (String) -> Unit
                     else -> "Terhubung"
                 }
             } else {
-                status = "Buka obrolan di Muse"
+                status = if (needsLogin) "Masuk ke Muse" else "Pilih obrolan di Muse"
             }
             val now = android.os.SystemClock.elapsedRealtime()
             if (now >= nextQuota) {
