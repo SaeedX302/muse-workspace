@@ -15,7 +15,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Refresh
@@ -41,10 +40,11 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         val prefs = getSharedPreferences("workspace", MODE_PRIVATE)
         setContent {
-            val colors = if (isSystemInDarkTheme()) darkColorScheme(
+            var dark by remember { mutableStateOf(prefs.getBoolean("dark", true)) }
+            val colors = if (dark) darkColorScheme(
                 primary = Color(0xFF83DDC1), onPrimary = Color(0xFF00382E),
-                primaryContainer = Color(0xFF17493E), onPrimaryContainer = Color(0xFFBDF4E2),
-                background = Color(0xFF111715), surface = Color(0xFF1B2320),
+                primaryContainer = Color(0xFF243D35), onPrimaryContainer = Color(0xFFBDF4E2),
+                background = Color(0xFF161817), surface = Color(0xFF202321),
                 surfaceContainerHigh = Color(0xFF22302C), outlineVariant = Color(0xFF35403C)
             ) else lightColorScheme(
                 primary = Color(0xFF00634F), primaryContainer = Color(0xFFDDF2E9),
@@ -53,7 +53,10 @@ class MainActivity : ComponentActivity() {
             )
             MaterialTheme(colorScheme = colors) {
                 Surface(Modifier.fillMaxSize(), color = colors.background) {
-                    Column(Modifier.safeDrawingPadding().imePadding()) { Workspace(prefs) }
+                    Column(Modifier.safeDrawingPadding().imePadding()) { Workspace(prefs, dark) {
+                        dark = !dark
+                        prefs.edit().putBoolean("dark", dark).apply()
+                    } }
                 }
             }
         }
@@ -61,78 +64,25 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun ColumnScope.Workspace(prefs: SharedPreferences) {
+private fun ColumnScope.Workspace(prefs: SharedPreferences, dark: Boolean, toggle: () -> Unit) {
     val multi = remember { profilesAvailable() }
     var active by rememberSaveable { mutableStateOf<String?>(null) }
     val ids = remember(active) { prefs.getStringSet("ids", emptySet()).orEmpty().sortedBy { prefs.getString(it, "") } }
     var adding by rememberSaveable { mutableStateOf(false) }
+    var chat by rememberSaveable { mutableStateOf(false) }
+    var settings by rememberSaveable { mutableStateOf(false) }
     val current = active
     if (current != null) {
         key(current) {
-            Room(current, prefs) { active = null }
+            Room(current, prefs, chat) { active = null }
         }
         return
     }
-    val colors = MaterialTheme.colorScheme
-    val type = MaterialTheme.typography
-    Row(Modifier.padding(22.dp), verticalAlignment = Alignment.CenterVertically) {
-        Image(painterResource(R.drawable.logo), null, Modifier.size(32.dp))
-        Spacer(Modifier.width(10.dp))
-        Text("Muse Workspace", style = type.titleMedium, fontWeight = FontWeight.Bold)
+    Dashboard(ids, prefs, multi, dark, toggle, settings, { settings = it }, { adding = true }) { id, text ->
+        prefs.edit().putString("last", id).apply()
+        chat = text
+        active = id
     }
-    LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(20.dp, 12.dp)) {
-        item {
-            Text(if (ids.isEmpty()) "Mulai dengan Muse" else "Akun saya",
-                style = type.headlineLarge, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(8.dp))
-            Text(if (ids.isEmpty()) "Tambahkan akun, lalu masuk ke Muse. Sesi tersimpan di HP ini."
-                else "Pilih akun untuk melanjutkan obrolan.",
-                style = type.bodyMedium, color = colors.onSurfaceVariant)
-            Spacer(Modifier.height(24.dp))
-        }
-        items(ids, key = { it }) { id ->
-            val enabled = multi || id == "default"
-            val name = prefs.getString(id, "").orEmpty()
-            val quota = prefs.getString("quota-$id", "Belum diperiksa").orEmpty()
-            val login = quota == "Perlu masuk"
-            Surface(onClick = { active = id }, enabled = enabled, shape = RoundedCornerShape(18.dp),
-                modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
-                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Surface(shape = RoundedCornerShape(14.dp), color = colors.primaryContainer) {
-                        Box(Modifier.size(46.dp), contentAlignment = Alignment.Center) {
-                            Text(name.take(1).uppercase(), style = type.titleLarge, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                    Spacer(Modifier.width(14.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(name, style = type.titleMedium, fontWeight = FontWeight.SemiBold,
-                            maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Text(when {
-                            !enabled -> "Perbarui Android System WebView"
-                            login -> "Belum terhubung"
-                            else -> quota
-                        }, style = type.bodySmall, color = colors.onSurfaceVariant)
-                    }
-                    if (enabled) {
-                        if (login) Text("Masuk", color = colors.primary, style = type.labelLarge)
-                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = colors.primary)
-                    }
-                }
-            }
-        }
-        if (ids.any { prefs.getString("quota-$it", "")?.startsWith("Sisa ") == true }) item {
-            Text("Kuota tercatat saat akun terakhir dibuka.", style = type.bodySmall, color = colors.onSurfaceVariant)
-        }
-    }
-    if (multi || ids.isEmpty()) {
-        Button({ adding = true }, Modifier.padding(20.dp).fillMaxWidth().heightIn(min = 56.dp),
-            shape = RoundedCornerShape(16.dp)) {
-            Icon(Icons.Default.Add, null)
-            Spacer(Modifier.width(8.dp))
-            Text("Tambah akun", style = type.titleMedium)
-        }
-    } else Text("Perangkat ini belum mendukung beberapa sesi.", Modifier.padding(20.dp))
-
     if (adding) {
         var name by rememberSaveable { mutableStateOf("") }
         val duplicate = ids.any { prefs.getString(it, "").equals(name.trim(), true) }
@@ -142,6 +92,7 @@ private fun ColumnScope.Workspace(prefs: SharedPreferences) {
             val id = if (multi) UUID.randomUUID().toString() else "default"
             prefs.edit().putString(id, name.trim()).putStringSet("ids", ids.toSet() + id).apply()
             adding = false
+            chat = false
             active = id
         }
         AlertDialog(onDismissRequest = { adding = false }, title = { Text("Tambah akun") },
@@ -159,13 +110,13 @@ private fun ColumnScope.Workspace(prefs: SharedPreferences) {
 }
 
 @Composable
-private fun ColumnScope.Room(id: String, prefs: SharedPreferences, close: () -> Unit) {
+private fun ColumnScope.Room(id: String, prefs: SharedPreferences, chat: Boolean, close: () -> Unit) {
     val context = LocalContext.current
     var quota by remember { mutableStateOf("Memeriksa kuota…") }
     val session = remember {
-        Session(context, id) {
+        Session(context, id, chat) {
             quota = it
-            prefs.edit().putString("quota-$id", it).apply()
+            prefs.edit().putString("quota-$id", it).putLong("time-$id", System.currentTimeMillis()).apply()
         }
     }
     val scope = rememberCoroutineScope()

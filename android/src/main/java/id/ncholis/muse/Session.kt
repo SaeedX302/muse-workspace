@@ -16,7 +16,7 @@ import kotlin.coroutines.resume
 data class Message(val user: Boolean, val text: String)
 
 @SuppressLint("SetJavaScriptEnabled")
-class Session(context: Context, profile: String, val saveQuota: (String) -> Unit) {
+class Session(private val context: Context, private val profile: String, private var openChat: Boolean, val saveQuota: (String) -> Unit) {
     private val scripts = listOf("quota", "read_chat", "send", "submit").associateWith {
         context.assets.open("$it.js").bufferedReader().use { reader -> reader.readText() }
     }
@@ -97,7 +97,7 @@ class Session(context: Context, profile: String, val saveQuota: (String) -> Unit
         return runCatching { JSONObject(JSONTokener(value).nextValue() as String) }.getOrNull()
     }
 
-    suspend fun observe() {
+    suspend fun observe(onlyQuota: Boolean = false) {
         var lastPage = -1
         var nextQuota = 0L
         val read = scripts.getValue("read_chat").replace("__LIMIT__", "80")
@@ -108,15 +108,20 @@ class Session(context: Context, profile: String, val saveQuota: (String) -> Unit
                 lastPage = generation
                 nextQuota = 0
             }
-            val chat = runScript(read)
+            val chat = if (onlyQuota) null else runScript(read)
             if (generation != lastPage) continue
             needsLogin = chat?.optBoolean("loggedIn", true) == false
             if (needsLogin) {
+                openChat = false
                 original = true
                 messages = emptyList()
             }
             ready = chat != null && (chat.optBoolean("ok") || chat.optBoolean("emptyStart"))
             if (ready && chat != null) {
+                if (openChat) {
+                    original = false
+                    openChat = false
+                }
                 val rows = chat.optJSONArray("messages")
                 messages = (0 until (rows?.length() ?: 0)).mapNotNull {
                     val m = rows?.optJSONObject(it) ?: return@mapNotNull null
@@ -136,12 +141,17 @@ class Session(context: Context, profile: String, val saveQuota: (String) -> Unit
                 val quota = runScript(scripts.getValue("quota")) ?: continue
                 if (quota.optBoolean("pending")) continue
                 val login = quota.optBoolean("loggedIn")
+                val prefs = context.getSharedPreferences("workspace", Context.MODE_PRIVATE)
+                if (quota.optBoolean("ok")) prefs.edit()
+                    .putString("reset-$profile", quota.optString("resetText", ""))
+                    .putInt("extra-$profile", quota.optInt("extraUsedPercent", -1)).apply()
                 saveQuota(when {
                     !quota.optBoolean("ok") -> "Kuota belum terbaca"
                     !login -> "Perlu masuk"
                     quota.optString("planValue") == "Tanpa batas" -> "Tanpa batas"
                     else -> remaining(quota.optInt("planUsedPercent", -1))
                 })
+                if (onlyQuota) return
                 nextQuota = now + if (login) 60000 else 8000
             }
         }

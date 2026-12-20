@@ -4,6 +4,14 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PolicyTest {
+    @Test fun pilihAkun() {
+        val a = Account("a", "A", "", false, "Sisa 0%", 20, "", 0)
+        val b = a.copy(id = "b", quota = "Sisa 5%", extra = -1)
+        val c = a.copy(id = "c", quota = "Perlu masuk")
+        assertEquals(b, bestAccount(listOf(a, b, c)))
+        assertEquals(a, bestAccount(listOf(a, c)))
+        assertNull(bestAccount(listOf(c, a.copy(extra = 100))))
+    }
     @Test fun batasHalaman() {
         assertTrue(allowed("https://muse.ai/chat", true))
         assertTrue(allowed("https://auth.meta.com/login"))
