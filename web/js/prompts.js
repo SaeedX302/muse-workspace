@@ -23,11 +23,12 @@ function renderPrompts() {
   renderChatHead();
   renderGroups();
 }
-function editPrompt(p) {
-  const name = field('Nama tombol', { required: true, maxLength: 40, value: p?.name ?? '' });
-  const text = field('Isi pesan', { required: true, value: p?.text ?? '' }, 'textarea');
+function editPrompt(p, imported) {
+  const name = field('Nama tombol', { required: true, maxLength: 40, value: (p ?? imported)?.name ?? '' });
+  const text = field('Isi pesan', { required: true, value: (p ?? imported)?.text ?? '' }, 'textarea');
   ask({
-    title: p ? 'Ubah prompt' : 'Buat prompt', ok: 'Simpan', body: [...name.nodes, ...text.nodes],
+    title: imported ? 'Impor prompt dari .md' : p ? 'Ubah prompt' : 'Buat prompt',
+    ok: 'Simpan', body: [...name.nodes, ...text.nodes],
     submit: async () => {
       const body = { name: name.input.value, text: text.input.value };
       const saved = p ? await api('PUT', `/prompts/${p.id}`, body) : await api('POST', '/prompts', body);
@@ -47,6 +48,27 @@ function removePrompt(p) {
   });
 }
 $('add-prompt').onclick = () => editPrompt(null);
+const promptFile = $('prompt-file');
+$('import-prompt').onclick = $('premium-import-prompt').onclick = () => promptFile.click();
+promptFile.onchange = guard(async () => {
+  const [file] = promptFile.files;
+  promptFile.value = '';
+  if (!file) return;
+  if (!/\.md$/i.test(file.name)) fail('Pilih berkas .md.');
+  if (file.size > 256 * 1024) fail('Ukuran berkas prompt maksimal 256 KB.');
+  let text;
+  try {
+    text = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer());
+  } catch (_) {
+    fail('Berkas tidak bisa dibaca. Pilih berkas .md berformat UTF-8.');
+  }
+  if (!text.trim()) fail('Berkas prompt kosong.');
+  const firstLine = text.trimStart().split(/\r\n?|\n/, 1)[0];
+  const heading = /^#{1,6}[ \t]+(.+)$/.exec(firstLine)?.[1].replace(/[ \t]+#+[ \t]*$/, '').trim();
+  const title = heading || file.name.slice(0, -3).trim() || 'Prompt baru';
+  const name = title.slice(0, 40).replace(/[\uD800-\uDBFF]$/, '').trimEnd();
+  editPrompt(null, { name, text });
+});
 
 /** Ketik `/` di awal pesan untuk memilih prompt atau skill, atau `@` untuk memilih dari `people`. */
 function slashMenu(box, form, skillSelect, people) {

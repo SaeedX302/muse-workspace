@@ -162,6 +162,7 @@
         <a class="button" href="https://lynk.id/nrcois" target="_blank" rel="noopener noreferrer">Lihat semua produk</a>
       </header>
       <ul id="products"></ul>
+      <p>Sudah punya filenya? <button id="premium-import-prompt">Impor ke Prompt cepat</button></p>
       <header>
         <h2>Skills</h2>
         <button id="scan-skills">Pindai folder</button>
@@ -172,7 +173,9 @@
       <ul id="skills"></ul>
       <header>
         <h2>Prompt cepat</h2>
+        <button id="import-prompt">Impor .md</button>
         <button class="primary" id="add-prompt" data-icon="plus">Buat prompt</button>
+        <input type="file" id="prompt-file" accept=".md,text/markdown" hidden>
       </header>
       <ul id="prompt-list"></ul>
     </section>

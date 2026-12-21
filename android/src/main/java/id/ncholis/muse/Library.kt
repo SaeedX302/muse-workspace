@@ -24,6 +24,22 @@ fun SharedPreferences.saveEntry(entry: Entry) {
     edit().putString("entry-" + entry.id, data.toString()).apply()
 }
 
+private val markdownHeading = Regex("^#{1,6}[ \\t]+(.+)$")
+private val closingHeading = Regex("[ \\t]+#+[ \\t]*$")
+
+internal fun parsePromptMarkdown(markdown: String, fileName: String?): Entry {
+    require(fileName == null || fileName.endsWith(".md", ignoreCase = true)) { "Pilih berkas .md." }
+    val body = markdown.removePrefix("\uFEFF")
+    require(body.isNotBlank()) { "Berkas prompt kosong." }
+    val firstLine = body.trimStart().lineSequence().first()
+    val heading = markdownHeading.matchEntire(firstLine)?.groupValues?.get(1)
+        ?.replace(closingHeading, "")?.trim().orEmpty()
+    val fileTitle = fileName?.dropLast(3)?.trim().orEmpty()
+    val title = heading.ifBlank { fileTitle.ifBlank { "Prompt baru" } }
+    val name = title.take(40).dropLastWhile { it.isHighSurrogate() }.trimEnd()
+    return Entry(false, name, body)
+}
+
 // Sesuai format desktop, hanya baca kolom teks tingkat atas dan isi Markdown.
 fun parseSkill(markdown: String): Entry {
     val lines = markdown.removePrefix("\uFEFF").lines()

@@ -4,6 +4,17 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PolicyTest {
+    @Test fun imporMarkdownSebagaiPrompt() {
+        val markdown = "# Ringkas dokumen ##\r\n\r\n- Pertahankan istilah aslinya."
+        val prompt = parsePromptMarkdown("\uFEFF$markdown", "produk.md")
+        assertFalse(prompt.skill)
+        assertEquals("Ringkas dokumen", prompt.name)
+        assertEquals(markdown, prompt.body)
+        assertEquals("Daftar ide", parsePromptMarkdown("Tulis lima ide.", "Daftar ide.MD").name)
+        assertTrue(runCatching { parsePromptMarkdown("  \n", "kosong.md") }.isFailure)
+        assertTrue(runCatching { parsePromptMarkdown("Isi", "dokumen.pdf") }.isFailure)
+    }
+
     @Test fun sepuluhKotakKuota() {
         for (n in 0..100) {
             val parts = List(10) { quotaPart(n, it) }
