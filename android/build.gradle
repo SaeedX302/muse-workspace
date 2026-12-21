@@ -36,6 +36,7 @@ tasks.register('copyScripts', Sync) {
         include 'quota.js', 'read_chat.js', 'send.js', 'submit.js', 'main_chat.js', 'tasks.js'
     }
     from '../produk.json'
+    from '../CHANGELOG.md'
     into layout.buildDirectory.dir('museScripts')
 }
 preBuild.dependsOn copyScripts

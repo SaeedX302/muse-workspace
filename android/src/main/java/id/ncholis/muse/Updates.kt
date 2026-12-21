@@ -3,10 +3,19 @@ package id.ncholis.muse
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -29,6 +38,14 @@ internal fun androidVersion(name: String): AndroidVersion? {
     val (major, minor, patch, beta) = version.destructured
     return AndroidVersion(name, major.toInt(), minor.toInt(), patch.toInt(), beta.toIntOrNull() ?: Int.MAX_VALUE)
 }
+
+internal fun androidReleaseNotes(lines: Sequence<String>, version: String): List<String> = lines
+    .dropWhile { !it.startsWith("## Android $version - ") }
+    .drop(1)
+    .takeWhile { !it.startsWith("## ") }
+    .filter { it.startsWith("- ") }
+    .map { it.removePrefix("- ").replace("`", "") }
+    .toList()
 
 private fun latestAndroid(): AndroidVersion {
     val connection = URL(releases).openConnection() as HttpsURLConnection
@@ -75,6 +92,7 @@ internal fun UpdateSettings() {
     var available by remember { mutableStateOf<AndroidVersion?>(null) }
     var status by remember { mutableStateOf("") }
     var checking by remember { mutableStateOf(false) }
+    var showingNotes by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(retry, MuseVpn.blocked) {
         available = null
@@ -102,6 +120,18 @@ internal fun UpdateSettings() {
     }
 
     Text("Versi $installed")
+    TextButton({ showingNotes = true }) { Text("Catatan versi") }
+    if (showingNotes) {
+        val notes = remember(installed) {
+            context.assets.open("CHANGELOG.md").bufferedReader().use { androidReleaseNotes(it.lineSequence(), installed) }
+        }
+        AlertDialog({ showingNotes = false }, title = { Text("Catatan versi $installed") }, text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (notes.isEmpty()) Text("Catatan untuk versi ini belum tersedia.")
+                else notes.forEach { Text("• $it") }
+            }
+        }, confirmButton = { TextButton({ showingNotes = false }) { Text("Tutup") } })
+    }
     if (status.isNotEmpty()) Text(status)
     val update = available
     if (update != null) {

@@ -149,7 +149,7 @@ private fun ColumnScope.Room(id: String, prefs: SharedPreferences, switch: (Stri
     val thread = session.thread
     var draft by remember(thread) { mutableStateOf(drafts.read(id, thread)) }
     var menu by remember { mutableStateOf(false) }
-    var videoVpnNoticeDismissed by rememberSaveable { mutableStateOf(false) }
+    var videoVpnNoticeDismissed by remember(prefs) { mutableStateOf(prefs.getBoolean("video-vpn-notice-dismissed", false)) }
     val busy = session.sending || session.switching
     val entries = remember { prefs.entries() }
     var transferring by remember { mutableStateOf(false) }
@@ -264,7 +264,10 @@ private fun ColumnScope.Room(id: String, prefs: SharedPreferences, switch: (Stri
             Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Pembuatan video di Muse perlu VPN. Gunakan VPN Muse Workspace atau VPN lain yang mencakup aplikasi ini.",
                     Modifier.weight(1f).padding(vertical = 10.dp), style = type.bodySmall)
-                IconButton({ videoVpnNoticeDismissed = true }) { Icon(Icons.Default.Close, "Tutup pengingat VPN video") }
+                IconButton({
+                    prefs.edit().putBoolean("video-vpn-notice-dismissed", true).apply()
+                    videoVpnNoticeDismissed = true
+                }) { Icon(Icons.Default.Close, "Tutup pengingat VPN video") }
             }
         }
     }

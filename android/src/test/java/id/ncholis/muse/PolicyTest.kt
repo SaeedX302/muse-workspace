@@ -4,6 +4,20 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PolicyTest {
+    @Test fun catatanVersiHanyaMemuatVersiAndroidYangDipasang() {
+        val changelog = """
+            ## [0.4.0] - 2026-12-21
+            - Catatan Windows.
+            ## Android 0.1.0-beta06 - Belum dirilis
+            - Impor `.md`.
+            - Catatan versi.
+            ## Android 0.1.0-beta05 - 2026-12-21
+            - Pembaruan APK.
+        """.trimIndent()
+        assertEquals(listOf("Impor .md.", "Catatan versi."), androidReleaseNotes(changelog.lineSequence(), "0.1.0-beta06"))
+        assertTrue(androidReleaseNotes(changelog.lineSequence(), "0.1.0-beta0").isEmpty())
+    }
+
     @Test fun unduhanMediaHanyaDariMuseDanCdn() {
         assertNotNull(mediaUrl("https://muse.ai/media/image.png"))
         assertNotNull(mediaUrl("https://scontent.fbcdn.net/video.mp4?file=1"))
