@@ -2,6 +2,17 @@
 
 Semua perubahan penting Muse Workspace dicatat di sini. Susunannya mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/), dan nomor versinya mengikuti [Semantic Versioning](https://semver.org/lang/id/).
 
+## [0.5.0] - 2026-12-21
+
+- Grup menampilkan satu panel per anggota. Susunan baris dan kolom menyesuaikan jumlah anggota dan lebar layar.
+- Hingga dua halaman asli Muse dapat tampil bersamaan saat obrolan grup anggota terbuka. Mode teks per anggota dan riwayat gabungan tetap tersedia.
+
+## Android 0.1.0-beta07 - 2026-12-21
+
+- Grup menampilkan kartu anggota dalam satu kolom dengan status dan ringkasan jawaban.
+- Setelah putaran selesai, **Buka Muse** menampilkan halaman anggota dengan ruang lebih luas. Kembali ke grup mempertahankan draf dan posisi daftar selama grup terbuka.
+- Pilih **Percakapan** untuk membaca riwayat gabungan.
+
 ## [0.4.0] - 2026-12-21
 
 - Impor `.md` ke Prompt Cepat melalui koleksi atau katalog Premium. Satu file menjadi satu prompt, dengan pratinjau nama dan isi yang bisa diedit sebelum disimpan.
@@ -92,6 +103,7 @@ Rilis pertama untuk Windows 10 dan 11.
 - Skills, prompt cepat, tugas terjadwal, ekspor obrolan, notifikasi Windows, dan backup terenkripsi.
 - VPN khusus jendela Muse lewat WireGuard atau proxy.
 
+[0.5.0]: https://github.com/ncholis/muse-workspace/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/ncholis/muse-workspace/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/ncholis/muse-workspace/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/ncholis/muse-workspace/compare/v0.1.0...v0.2.0
