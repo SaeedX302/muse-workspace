@@ -149,6 +149,7 @@ private fun ColumnScope.Room(id: String, prefs: SharedPreferences, switch: (Stri
     val thread = session.thread
     var draft by remember(thread) { mutableStateOf(drafts.read(id, thread)) }
     var menu by remember { mutableStateOf(false) }
+    var videoVpnNoticeDismissed by rememberSaveable { mutableStateOf(false) }
     val busy = session.sending || session.switching
     val entries = remember { prefs.entries() }
     var transferring by remember { mutableStateOf(false) }
@@ -258,6 +259,15 @@ private fun ColumnScope.Room(id: String, prefs: SharedPreferences, switch: (Stri
         Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)
             .semantics { liveRegion = LiveRegionMode.Polite },
         color = colors.onSurfaceVariant, style = type.bodySmall)
+    if (!videoVpnNoticeDismissed && !session.loading && !session.needsLogin && !MuseVpn.active) {
+        Surface(color = colors.secondaryContainer, contentColor = colors.onSecondaryContainer) {
+            Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Pembuatan video di Muse perlu VPN. Gunakan VPN Muse Workspace atau VPN lain yang mencakup aplikasi ini.",
+                    Modifier.weight(1f).padding(vertical = 10.dp), style = type.bodySmall)
+                IconButton({ videoVpnNoticeDismissed = true }) { Icon(Icons.Default.Close, "Tutup pengingat VPN video") }
+            }
+        }
+    }
     if (session.error.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
         Text(session.error, Modifier.weight(1f).padding(12.dp), color = colors.error, style = type.bodyMedium)
         IconButton({ session.error = "" }) { Icon(Icons.Default.Close, "Tutup pemberitahuan") }
