@@ -2,6 +2,15 @@
 
 Semua perubahan penting Muse Workspace dicatat di sini. Susunannya mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/), dan nomor versinya mengikuti [Semantic Versioning](https://semver.org/lang/id/).
 
+## [0.4.0] - 2026-12-21
+
+- Impor `.md` ke Prompt Cepat melalui koleksi atau katalog Premium. Satu file menjadi satu prompt, dengan pratinjau nama dan isi yang bisa diedit sebelum disimpan.
+- File Markdown UTF-8 bisa berukuran hingga 256 KB. Pilih prompt yang tersimpan lewat `/` di chat.
+
+## Android 0.1.0-beta04 - 2026-12-21
+
+- Impor `.md` ke Prompt Cepat melalui koleksi atau katalog Premium. Pratinjau dapat diedit sebelum disimpan, dan file Markdown UTF-8 bisa berukuran hingga 256 KB.
+
 ## Android 0.1.0-beta03 - 2026-12-20
 
 - Daftar akun menampilkan sepuluh kotak kuota, termasuk saat data belum tersedia. Ketuk indikator untuk melihat rincian dan memperbarui satu akun.
@@ -71,6 +80,7 @@ Rilis pertama untuk Windows 10 dan 11.
 - Skills, prompt cepat, tugas terjadwal, ekspor obrolan, notifikasi Windows, dan backup terenkripsi.
 - VPN khusus jendela Muse lewat WireGuard atau proxy.
 
+[0.4.0]: https://github.com/ncholis/muse-workspace/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/ncholis/muse-workspace/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/ncholis/muse-workspace/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/ncholis/muse-workspace/releases/tag/v0.1.0
