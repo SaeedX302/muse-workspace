@@ -7,7 +7,7 @@ Semua perubahan penting Muse Workspace dicatat di sini. Susunannya mengikuti [Ke
 - Impor `.md` ke Prompt Cepat melalui koleksi atau katalog Premium. Satu file menjadi satu prompt, dengan pratinjau nama dan isi yang bisa diedit sebelum disimpan.
 - File Markdown UTF-8 bisa berukuran hingga 256 KB. Pilih prompt yang tersimpan lewat `/` di chat.
 
-## Android 0.1.0-beta06 - Belum dirilis
+## Android 0.1.0-beta06 - 2026-12-21
 
 - Chat dibuka langsung di tampilan asli Muse. Chat teks dapat dibuka dari judul obrolan.
 - Unduhan media menampilkan progres saat disiapkan dan disimpan. Pemilih simpan menyarankan folder Unduhan.
