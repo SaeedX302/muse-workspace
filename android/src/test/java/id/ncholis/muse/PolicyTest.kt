@@ -4,6 +4,14 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PolicyTest {
+    @Test fun urutanVersiAndroid() {
+        val sorted = listOf("0.1.0", "0.1.0-beta10", "0.2.0-beta01", "0.1.0-beta09")
+            .mapNotNull(::androidVersion).sorted().map { it.name }
+        assertEquals(listOf("0.1.0-beta09", "0.1.0-beta10", "0.1.0", "0.2.0-beta01"), sorted)
+        assertNull(androidVersion("v0.4.0"))
+        assertNull(androidVersion("0.1.0-beta05/test"))
+    }
+
     @Test fun imporMarkdownSebagaiPrompt() {
         val markdown = "# Ringkas dokumen ##\r\n\r\n- Pertahankan istilah aslinya."
         val prompt = parsePromptMarkdown("\uFEFF$markdown", "produk.md")

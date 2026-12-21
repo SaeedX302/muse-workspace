@@ -31,7 +31,7 @@ Pilih **Windows** untuk menggabungkan [Muse](https://muse.ai) dengan AI lain di 
 | Unduhan | Versi | Persyaratan |
 | --- | --- | --- |
 | [Installer Windows (.exe)](https://github.com/ncholis/muse-workspace/releases/download/v0.4.0/muse-workspace_0.4.0_x64-setup.exe) | [0.4.0](https://github.com/ncholis/muse-workspace/releases/tag/v0.4.0) | Windows 10 atau 11 x64, WebView2 |
-| [Aplikasi Android (.apk)](https://github.com/ncholis/muse-workspace/releases/download/android-v0.1.0-beta04/MuseWorkspace-beta.apk) | [0.1.0-beta04](https://github.com/ncholis/muse-workspace/releases/tag/android-v0.1.0-beta04) | Android 9 ke atas, Android System WebView |
+| [Aplikasi Android (.apk)](https://github.com/ncholis/muse-workspace/releases/download/android-v0.1.0-beta05/MuseWorkspace-beta.apk) | [0.1.0-beta05](https://github.com/ncholis/muse-workspace/releases/tag/android-v0.1.0-beta05) | Android 9 ke atas, Android System WebView |
 
 **Ingin memakai sesi laptop di HP?** Gunakan [browser HP lewat Tailscale](#akses-dari-hp) dan biarkan laptop menyala. APK menyimpan sesi sendiri. Akun, prompt, dan skill tidak otomatis tersinkron antarperangkat.
 
@@ -125,9 +125,11 @@ Di browser yang sudah terhubung, buka [localhost:7878](http://localhost:7878). G
 
 ## Android mandiri
 
-[Unduh APK Android 0.1.0-beta04](https://github.com/ncholis/muse-workspace/releases/download/android-v0.1.0-beta04/MuseWorkspace-beta.apk) · [Catatan rilis dan SHA-256](https://github.com/ncholis/muse-workspace/releases/tag/android-v0.1.0-beta04)
+[Unduh APK Android 0.1.0-beta05](https://github.com/ncholis/muse-workspace/releases/download/android-v0.1.0-beta05/MuseWorkspace-beta.apk) · [Catatan rilis dan SHA-256](https://github.com/ncholis/muse-workspace/releases/tag/android-v0.1.0-beta05)
 
 Versi beta untuk Android 9 atau lebih baru ini terhubung langsung ke Muse tanpa laptop atau Tailscale. Daftar akun, kuota, dan chat teks menggunakan Kotlin dan Jetpack Compose. Login dan halaman Muse berjalan di Android System WebView. Gunakan versi WebView terbaru. Login penyedia tertentu bisa menolak browser tertanam.
+
+Buka **Pengaturan** untuk memeriksa pembaruan APK. Jika ada versi baru, **Unduh pembaruan** membuka halaman rilis GitHub.
 
 Untuk memperbarui dari alfa, pasang APK beta di atas aplikasi yang ada. Beta memakai sertifikat uji yang sama dengan alfa dari pembuat yang sama. Jika Android menolak karena tanda tangan berbeda, jangan hapus versi lama sebelum menyimpan data yang dibutuhkan. Build dari komputer lain biasanya memakai sertifikat berbeda.
 

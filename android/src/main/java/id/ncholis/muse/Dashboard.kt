@@ -135,8 +135,7 @@ fun ColumnScope.Dashboard(ids: List<String>, prefs: SharedPreferences, multi: Bo
             Backup(prefs, refreshed)
             HorizontalDivider()
             Text("Muse Workspace untuk Android", Modifier.padding(top = 20.dp), style = t.titleMedium)
-            val ctx = LocalContext.current
-            Text("Versi " + ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName)
+            UpdateSettings()
             Text("Sesi akun disimpan di HP ini. Untuk keluar, buka menu akun di halaman Muse.",
                 Modifier.padding(top = 12.dp), style = t.bodyMedium)
         }
