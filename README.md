@@ -9,6 +9,12 @@
 </p>
 
 <p align="center">
+  <a href="./README.en.md">
+    <img src="https://img.shields.io/badge/📖_ENGLISH-181717?style=for-the-badge&logo=github&logoColor=white" alt="Read In English" />
+  </a>
+</p>
+
+<p align="center">
   <a href="#perbandingan-fitur"><strong>Bandingkan fitur</strong></a> &nbsp; · &nbsp;
   <a href="#instalasi-windows">Windows</a> &nbsp; · &nbsp;
   <a href="#android-mandiri">APK Android</a> &nbsp; · &nbsp;
