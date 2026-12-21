@@ -13,7 +13,7 @@ let groupTranscript = false;
 let groupTileKey = '';
 let groupHistory = [];
 let groupApprovals = [];
-let firstViewPending = true;
+const autoOpenedMembers = new Set();
 const groupTiles = new Map();
 // Samakan dengan MAX_VIEWS di muse.rs agar jendela ketiga tersedia untuk pekerjaan grup.
 const GROUP_LIVE_LIMIT = 2;
@@ -86,17 +86,21 @@ function renderMemberGrid(g) {
     face.setAttribute('aria-hidden', 'true');
     if (!account) face.querySelector('i').remove();
     const heading = h('h3', { textContent: name, title: name });
-    const history = h('div', { className: 'group-tile-text', tabIndex: 0, ariaLabel: `Percakapan ${name}` });
+    const history = h('div', { className: 'group-tile-text', tabIndex: 0, ariaLabel: `Percakapan ${name}`, hidden: Boolean(account) });
     const noticeText = h('p', {});
     const noticeAction = h('button', { type: 'button' });
     const note = h('div', { className: 'notice group-tile-note', role: 'status', hidden: true }, noticeText, noticeAction);
-    const area = h('div', { className: 'group-tile-view', hidden: true });
+    const hint = h('p', { role: 'status', textContent: 'Tampilan Muse tersedia setelah akun mulai menjawab di grup.' });
+    const placeholder = h('div', { className: 'group-muse-placeholder' }, hint,
+      h('button', { type: 'button', textContent: 'Buka Muse', onclick: () => openGroupMember(id) }));
+    const area = h('div', { className: 'group-tile-view', hidden: !account }, placeholder);
     const toggle = account ? h('button', {
-      type: 'button', textContent: 'Buka Muse', title: `Buka Muse · ${name}`, ariaPressed: 'false',
-      ariaLabel: `Buka Muse ${name}`, onclick: () => {
+      type: 'button', textContent: 'Mode teks', ariaLabel: `Mode teks ${name}`, onclick: () => {
         const tile = groupTiles.get(id);
-        if (tile?.viewer) closeGroupMember(tile);
-        else openGroupMember(id);
+        if (tile.textMode) {
+          closeGroupMember(tile);
+          openGroupMember(id);
+        } else closeGroupMember(tile, true);
       },
     }) : null;
     const element = h('article', { className: 'group-tile', ariaLabel: name },
@@ -109,7 +113,7 @@ function renderMemberGrid(g) {
       noticeAction.hidden = !action;
       if (action) Object.assign(noticeAction, { textContent: label, onclick: guard(action) });
     };
-    groupTiles.set(id, { id, name, history, area, toggle, notice, viewer: null, waitingLogin: false });
+    groupTiles.set(id, { id, name, history, area, placeholder, hint, toggle, notice, viewer: null, waitingLogin: false, textMode: false });
     return element;
   });
   $('group-members').replaceChildren(...tiles);
@@ -130,9 +134,10 @@ function updateMemberTranscripts() {
 function openGroupMember(id, automatic = false) {
   const tile = groupTiles.get(id);
   const g = group();
-  if (!tile?.toggle || tile.viewer || !g || !groupVisible()) return;
+  if (!tile?.toggle || tile.viewer || !g || !groupVisible() || (automatic && tile.textMode)) return;
+  closeGroupMember(tile);
   if ([...groupTiles.values()].filter((item) => item.viewer).length >= GROUP_LIVE_LIMIT) {
-    if (!automatic) tile.notice('Dua tampilan Muse sedang terbuka. Pilih Mode teks di salah satunya untuk membuka anggota ini.');
+    tile.hint.textContent = 'Dua tampilan Muse sedang aktif. Alihkan salah satunya ke Mode teks.';
     return;
   }
   groupTranscript = false;
@@ -149,7 +154,6 @@ function openGroupMember(id, automatic = false) {
   tile.history.hidden = true;
   tile.toggle.textContent = 'Mode teks';
   tile.toggle.ariaLabel = `Mode teks ${tile.name}`;
-  tile.toggle.ariaPressed = 'true';
   tile.waitingLogin = false;
   tile.viewer = museViewer({ root: tile.area, canvas, keys, status, type }, tile.notice, (_, code) => {
     closeGroupMember(tile);
@@ -157,7 +161,8 @@ function openGroupMember(id, automatic = false) {
       tile.waitingLogin = true;
       tile.notice('Login harus diselesaikan di laptop.', 'Buka di laptop', () => resumeAfterLogin(id));
     } else if (code === 'obrolan_grup_tertutup') {
-      if (!automatic) tile.notice(message({ code }));
+      tile.hint.textContent = 'Obrolan grup belum terbuka di Muse. Kirim pesan ke grup untuk membukanya.';
+      tile.notice(null);
     } else {
       tile.notice(message({ code }), 'Coba lagi', () => openGroupMember(id));
     }
@@ -166,17 +171,17 @@ function openGroupMember(id, automatic = false) {
   if (!automatic && !wide.matches) tile.toggle.focus({ preventScroll: true });
 }
 
-function closeGroupMember(tile) {
+function closeGroupMember(tile, textMode = tile.textMode) {
   tile.viewer?.dispose();
   tile.viewer = null;
   tile.waitingLogin = false;
-  tile.area.hidden = true;
-  tile.area.replaceChildren();
-  tile.history.hidden = false;
+  tile.textMode = textMode;
+  tile.area.hidden = !tile.toggle || textMode;
+  tile.area.replaceChildren(tile.placeholder);
+  tile.history.hidden = Boolean(tile.toggle) && !textMode;
   if (tile.toggle) {
-    tile.toggle.textContent = 'Buka Muse';
-    tile.toggle.ariaLabel = `Buka Muse ${tile.name}`;
-    tile.toggle.ariaPressed = 'false';
+    tile.toggle.textContent = textMode ? 'Buka Muse' : 'Mode teks';
+    tile.toggle.ariaLabel = `${tile.toggle.textContent} ${tile.name}`;
   }
   tile.notice(null);
 }
@@ -190,13 +195,14 @@ function resumeGroupView(id) {
 }
 
 function openFirstGroupViews(asked) {
-  if (!firstViewPending || groupTranscript || asked < 0 || !wide.matches || !groupVisible()) return;
+  if (groupTranscript || asked < 0 || !wide.matches || !groupVisible()) return;
   const active = new Set(groupHistory.slice(asked + 1)
     .filter((m) => m.status === 'answering' || m.status === 'done').map((m) => m.account_id));
-  const selected = [...groupTiles.values()].filter((tile) => tile.toggle && active.has(tile.id)).slice(0, GROUP_LIVE_LIMIT);
-  if (!selected.length) return;
-  firstViewPending = false;
-  for (const tile of selected) openGroupMember(tile.id, true);
+  for (const tile of groupTiles.values()) {
+    if (!tile.toggle || tile.textMode || !active.has(tile.id) || autoOpenedMembers.has(tile.id)) continue;
+    autoOpenedMembers.add(tile.id);
+    openGroupMember(tile.id, true);
+  }
 }
 
 function openGroup(id) {
@@ -205,7 +211,7 @@ function openGroup(id) {
   groupTranscript = false;
   groupHistory = [];
   groupApprovals = [];
-  firstViewPending = true;
+  autoOpenedMembers.clear();
   $('group-discuss').disabled = true;
   groupShown = '';
   groupTo = [];
@@ -301,6 +307,7 @@ $('group-composer').onsubmit = guard(async (e) => {
   $('group-send').disabled = true;
   try {
     await api('POST', `/groups/${id}/send`, { text, skill_id: $('group-skill').value || null, to: groupTo });
+    if (groupId === id) autoOpenedMembers.clear();
     if (groupId === id && $('group-text').value === text) $('group-text').value = '';
     if (groupId === id) setGroupTo([]);
     pollGroup();

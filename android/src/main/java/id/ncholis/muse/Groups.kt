@@ -8,9 +8,11 @@ import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.*
 import org.json.JSONArray
@@ -47,7 +49,7 @@ internal suspend fun <T> runGroup(mode: Mode, members: List<T>, question: String
 }
 
 private data class Group(val id: String, val name: String, val members: List<String>)
-private data class Result(val label: String, val text: String, val ok: Boolean = true)
+private data class Result(val label: String, val text: String, val ok: Boolean = true, val member: String? = null)
 
 private suspend fun ask(session: Session, prompt: String): String? = withTimeoutOrNull(150000) {
     while (!session.ready && !session.needsLogin && !session.approval) delay(400)
@@ -128,38 +130,58 @@ private fun ColumnScope.GroupRoom(group: Group, accounts: List<Account>, prefs: 
     val members = group.members.mapNotNull { id -> accounts.find { it.id == id } }
     val scope = rememberCoroutineScope()
     var mode by remember { mutableStateOf(Mode.Serentak) }
-    var draft by remember { mutableStateOf("") }
+    var draft by rememberSaveable(group.id) { mutableStateOf("") }
     var job by remember { mutableStateOf<Job?>(null) }
     val running = job != null
     val results = remember { mutableStateListOf<Result>() }
     val export = rememberExport()
     val sessions = remember { mutableStateMapOf<String, Session>() }
+    val answering = remember { mutableStateMapOf<String, Boolean>() }
+    var selected by remember { mutableStateOf<String?>(null) }
+    var transcript by rememberSaveable(group.id) { mutableStateOf(false) }
+    val opened = selected?.let { sessions[it] }
     val state = rememberLazyListState()
-    LaunchedEffect(results.size) { if (results.isNotEmpty()) state.scrollToItem(results.lastIndex) }
+    val panels = rememberLazyListState()
+    LaunchedEffect(transcript, results.size) {
+        if (transcript && results.isNotEmpty()) state.scrollToItem(results.lastIndex)
+    }
+    BackHandler(opened != null) { selected = null }
     Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        TextButton(close) { Text("Semua grup") }
-        Text(group.name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-        if (results.isNotEmpty() && !running) TextButton({
+        if (opened != null) TextButton({ selected = null }) { Text("Kembali ke grup") }
+        else TextButton(close) { Text("Semua grup") }
+        Text(members.find { it.id == selected }?.name ?: group.name, Modifier.weight(1f),
+            style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (opened == null && results.isNotEmpty() && !running) TextButton({
             export(results.map { it.label to it.text })
         }) { Text("Ekspor") }
     }
-    Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Mode.entries.forEach { m -> FilterChip(mode == m, { mode = m }, { Text(m.name) }, enabled = !running) }
+    if (opened == null) {
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Mode.entries.forEach { m -> FilterChip(mode == m, { mode = m }, { Text(m.name) }, enabled = !running) }
+        }
+        Row(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(!transcript, { transcript = false }, { Text("Anggota") })
+            FilterChip(transcript, { transcript = true }, { Text("Percakapan") })
+        }
+        if (members.size != group.members.size) Text("Ada anggota yang belum masuk.", Modifier.padding(12.dp))
+        Text(when (mode) {
+            Mode.Serentak -> "Setiap akun menjawab sendiri."
+            Mode.Tinjau -> "Akun pertama meninjau semua jawaban dalam satu kiriman tambahan."
+            Mode.Estafet -> "Jawaban tiap akun diteruskan ke akun berikutnya."
+        } + " Setiap kiriman membuka chat baru dan memakai kuota. Hasil lokal hanya tampil selama grup terbuka.",
+            Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall)
     }
-    if (members.size != group.members.size) Text("Ada anggota yang belum masuk.", Modifier.padding(12.dp))
-    Text(when (mode) {
-        Mode.Serentak -> "Setiap akun menjawab sendiri."
-        Mode.Tinjau -> "Akun pertama meninjau semua jawaban dalam satu kiriman tambahan."
-        Mode.Estafet -> "Jawaban tiap akun diteruskan ke akun berikutnya."
-    } + " Setiap kiriman membuka chat baru dan memakai kuota. Hasil lokal hanya tampil selama grup terbuka.",
-        Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall)
+    if (opened != null) {
+        if (opened.error.isNotEmpty()) Text(opened.error, Modifier.padding(horizontal = 16.dp),
+            color = MaterialTheme.colorScheme.error)
+    }
     Box(Modifier.fillMaxWidth().weight(1f)) {
         sessions.forEach { (id, session) -> key(id) {
-            SessionPage(session)
+            SessionPage(session, visible = selected == id)
             LaunchedEffect(session) { session.observe(notify = false) }
         } }
-        LazyColumn(Modifier.fillMaxSize(), state, contentPadding = PaddingValues(16.dp),
+        if (opened == null && transcript) LazyColumn(Modifier.fillMaxSize(), state, contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
             items(results.toList()) { result ->
                 Column {
@@ -168,7 +190,40 @@ private fun ColumnScope.GroupRoom(group: Group, accounts: List<Account>, prefs: 
                 }
             }
         }
+        if (opened == null && !transcript) LazyColumn(Modifier.fillMaxSize(), panels,
+            contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            items(group.members, key = { it }) { id ->
+                val account = members.find { it.id == id }
+                val last = results.lastOrNull { it.member == id }
+                val session = sessions[id]
+                OutlinedCard(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (account != null) AccountAvatar(account)
+                            Text(account?.name ?: prefs.getString(id, "Anggota") ?: "Anggota", Modifier.weight(1f),
+                                style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (session != null && !running) TextButton({ selected = id }) { Text("Buka Muse") }
+                        }
+                        val status = when {
+                            account == null -> "Perlu masuk"
+                            answering[id] == true -> "Sedang menjawab…"
+                            running -> "Menunggu putaran selesai…"
+                            last == null -> "Belum ada jawaban"
+                            !last.ok -> last.text
+                            else -> "Jawaban tersedia"
+                        }
+                        Text(status, style = MaterialTheme.typography.bodySmall,
+                            color = if (last?.ok == false && !running) MaterialTheme.colorScheme.error
+                                else MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (!running && last?.ok == true) SelectionContainer {
+                            Text(last.text, maxLines = 6, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            }
+        }
     }
+    if (opened != null) return
     if (running) {
         LinearProgressIndicator(Modifier.fillMaxWidth())
         TextButton({ job?.cancel() }) { Text("Hentikan putaran") }
@@ -182,10 +237,15 @@ private fun ColumnScope.GroupRoom(group: Group, accounts: List<Account>, prefs: 
                 try {
                     suspend fun turn(a: Account, prompt: String): String? {
                         val session = sessions.getOrPut(a.id) { Session(context, a.id) {} }
-                        val answer = ask(session, prompt)
-                        val failure = if (session.approval) "Tinjau izin di Muse." else "Jawaban belum terkonfirmasi. Periksa Muse."
-                        results.add(Result(a.name, answer ?: failure, answer != null))
-                        return answer
+                        answering[a.id] = true
+                        try {
+                            val answer = ask(session, prompt)
+                            val failure = if (session.approval) "Tinjau izin di Muse." else "Jawaban belum terkonfirmasi. Periksa Muse."
+                            results.add(Result(a.name, answer ?: failure, answer != null, a.id))
+                            return answer
+                        } finally {
+                            answering.remove(a.id)
+                        }
                     }
                     val complete = runGroup(mode, members, question, ::turn)
                     alert(context, if (complete) "Putaran grup selesai. Periksa hasil di Muse Workspace."
@@ -194,7 +254,6 @@ private fun ColumnScope.GroupRoom(group: Group, accounts: List<Account>, prefs: 
                     results.add(Result("Dihentikan", "Permintaan yang sudah terkirim dapat tetap berjalan di Muse.", false))
                     throw e
                 } finally {
-                    sessions.clear()
                     job = null
                 }
             }
