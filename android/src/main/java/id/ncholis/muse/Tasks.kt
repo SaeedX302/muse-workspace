@@ -22,7 +22,7 @@ fun SessionPage(session: Session, desktop: Boolean = false) {
 }
 
 @Composable
-fun ColumnScope.Tasks(accounts: List<Account>, open: (String, Boolean) -> Unit) {
+fun ColumnScope.Tasks(accounts: List<Account>, open: (String) -> Unit) {
     val context = LocalContext.current
     val results = remember { mutableStateMapOf<String, List<Scheduled>?>() }
     var queue by remember { mutableStateOf(accounts) }
@@ -36,7 +36,7 @@ fun ColumnScope.Tasks(accounts: List<Account>, open: (String, Boolean) -> Unit) 
     if (current != null) LinearProgressIndicator(Modifier.fillMaxWidth())
     Box(Modifier.weight(1f).fillMaxWidth()) {
         if (current != null) key(current.id) {
-            val session = remember { Session(context, current.id, false) {} }
+            val session = remember { Session(context, current.id) {} }
             SessionPage(session, desktop = true)
             LaunchedEffect(session) {
                 results[current.id] = session.tasks()
@@ -64,7 +64,7 @@ fun ColumnScope.Tasks(accounts: List<Account>, open: (String, Boolean) -> Unit) 
                                     style = MaterialTheme.typography.bodySmall)
                             }
                         }
-                        TextButton({ open(a.id, false) }) { Text("Buka Muse") }
+                        TextButton({ open(a.id) }) { Text("Buka Muse") }
                     }
                 }
             }

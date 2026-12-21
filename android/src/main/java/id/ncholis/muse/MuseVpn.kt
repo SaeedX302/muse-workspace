@@ -95,6 +95,11 @@ internal object MuseVpn : Tunnel {
     fun allowed(): Boolean = !blocked && (!required || (bound != null && bound == vpn() &&
         cm.boundNetworkForProcess == bound))
 
+    fun downloadNetwork(): Network? {
+        check(allowed()) { "Sambungkan VPN untuk mengunduh." }
+        return bound
+    }
+
     fun start(config: Config) {
         if (busy || active) return
         required = true

@@ -4,6 +4,15 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PolicyTest {
+    @Test fun unduhanMediaHanyaDariMuseDanCdn() {
+        assertNotNull(mediaUrl("https://muse.ai/media/image.png"))
+        assertNotNull(mediaUrl("https://scontent.fbcdn.net/video.mp4?file=1"))
+        assertNull(mediaUrl("http://muse.ai/media/image.png"))
+        assertNull(mediaUrl("https://muse.ai.example.com/image.png"))
+        assertNull(mediaUrl("https://muse.ai@192.168.0.1/video.mp4"))
+        assertNull(mediaUrl("https://muse.ai:8443/media/image.png"))
+    }
+
     @Test fun urutanVersiAndroid() {
         val sorted = listOf("0.1.0", "0.1.0-beta10", "0.2.0-beta01", "0.1.0-beta09")
             .mapNotNull(::androidVersion).sorted().map { it.name }

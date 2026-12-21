@@ -181,7 +181,7 @@ private fun ColumnScope.GroupRoom(group: Group, accounts: List<Account>, prefs: 
             job = scope.launch {
                 try {
                     suspend fun turn(a: Account, prompt: String): String? {
-                        val session = sessions.getOrPut(a.id) { Session(context, a.id, false) {} }
+                        val session = sessions.getOrPut(a.id) { Session(context, a.id) {} }
                         val answer = ask(session, prompt)
                         val failure = if (session.approval) "Tinjau izin di Muse." else "Jawaban belum terkonfirmasi. Periksa Muse."
                         results.add(Result(a.name, answer ?: failure, answer != null))

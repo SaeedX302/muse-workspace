@@ -16,7 +16,7 @@ import kotlin.coroutines.resume
 data class Message(val user: Boolean, val text: String, val id: String)
 
 @SuppressLint("SetJavaScriptEnabled")
-class Session(private val context: Context, private val profile: String, private var openChat: Boolean, val saveQuota: (String) -> Unit) {
+class Session(private val context: Context, private val profile: String, val saveQuota: (String) -> Unit) {
     private companion object {
         val scripts = mutableMapOf<String, String>()
     }
@@ -27,7 +27,7 @@ class Session(private val context: Context, private val profile: String, private
     var status by mutableStateOf("Menghubungkan…")
     var ready by mutableStateOf(false)
     var sending by mutableStateOf(false)
-    var original by mutableStateOf(!openChat)
+    var original by mutableStateOf(true)
     var error by mutableStateOf("")
     var loading by mutableStateOf(true)
     var needsLogin by mutableStateOf(false)
@@ -41,6 +41,7 @@ class Session(private val context: Context, private val profile: String, private
     fun samePage(start: Int) = start == generation && loaded && allowed(page.url, true)
 
     private var loaded = false
+    var downloadLink: ((String, String) -> Boolean)? = null
 
     val page = WebView(context).apply {
         if (profile != "default") WebViewCompat.setProfile(this, profile)
@@ -55,7 +56,10 @@ class Session(private val context: Context, private val profile: String, private
         }
         webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-                if (!request.isForMainFrame || allowed(request.url.toString())) return false
+                val url = request.url.toString()
+                if (!request.isForMainFrame || allowed(url)) return false
+                if (request.method == "GET" && request.hasGesture() && allowed(view.url, true) &&
+                    downloadLink?.invoke(url, view.settings.userAgentString) == true) return true
                 error = "Alamat di luar Muse dan penyedia login diblokir."
                 return true
             }
@@ -124,7 +128,6 @@ class Session(private val context: Context, private val profile: String, private
         var seenApproval = false
         var lastPage = -1
         var nextQuota = 0L
-        val started = android.os.SystemClock.elapsedRealtime()
         val read = if (onlyQuota) "" else script("read_chat").replace("__LIMIT__", "80")
         while (true) {
             delay(if (ready && !sending && !watching && notify && !onlyQuota) 3000L else 1500L)
@@ -138,18 +141,12 @@ class Session(private val context: Context, private val profile: String, private
             val chat = if (onlyQuota) null else runScript(read)
             if (generation != lastPage || switching) continue
             needsLogin = chat?.optBoolean("loggedIn", true) == false
-            if (openChat && !ready && android.os.SystemClock.elapsedRealtime() - started > 12000) original = true
             if (needsLogin) {
-                openChat = false
                 original = true
                 messages = emptyList()
             }
             ready = chat != null && (chat.optBoolean("ok") || chat.optBoolean("emptyStart"))
             if (ready && chat != null) {
-                if (openChat) {
-                    original = false
-                    openChat = false
-                }
                 val rows = chat.optJSONArray("messages")
                 val previous = messages.lastOrNull()?.id
                 messages = (0 until (rows?.length() ?: 0)).mapNotNull {

@@ -50,7 +50,7 @@ fun SharedPreferences.account(id: String) = Account(
 @Composable
 fun ColumnScope.Dashboard(ids: List<String>, prefs: SharedPreferences, multi: Boolean,
     dark: Boolean, toggle: () -> Unit, tab: Int, showTab: (Int) -> Unit,
-    refreshed: () -> Unit, add: () -> Unit, open: (String, Boolean) -> Unit) {
+    refreshed: () -> Unit, add: () -> Unit, open: (String) -> Unit) {
     val c = MaterialTheme.colorScheme
     val t = MaterialTheme.typography
     var query by rememberSaveable { mutableStateOf("") }
@@ -216,7 +216,7 @@ fun ColumnScope.Dashboard(ids: List<String>, prefs: SharedPreferences, multi: Bo
             items(visible, key = { it.id }) { a ->
                 AccountRow(a, expanded == a.id, a in usable, updating == a.id, accent, recent == a.id,
                     { expanded = if (expanded == a.id) null else a.id },
-                    { queue = emptyList(); if (blocked) showTab(5) else open(a.id, true) },
+                    { queue = emptyList(); if (blocked) showTab(5) else open(a.id) },
                     { name, tags, pinned ->
                         prefs.edit().putString(a.id, name).putString("tags-"+a.id, tags)
                             .putBoolean("pin-"+a.id, pinned).apply()
@@ -237,7 +237,7 @@ fun ColumnScope.Dashboard(ids: List<String>, prefs: SharedPreferences, multi: Bo
         HorizontalDivider(Modifier.padding(horizontal = 18.dp))
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-            if (best != null && usable.size > 1) OutlinedButton({ queue = emptyList(); if (blocked) showTab(5) else open(best.id, true) },
+            if (best != null && usable.size > 1) OutlinedButton({ queue = emptyList(); if (blocked) showTab(5) else open(best.id) },
                 Modifier.weight(1f, fill = false), enabled = updating == null,
                 shape = RoundedCornerShape(9.dp), border = BorderStroke(1.dp, c.outlineVariant)) {
                 Text("ϟ  ", color = accent, style = t.titleLarge)
@@ -255,7 +255,7 @@ fun ColumnScope.Dashboard(ids: List<String>, prefs: SharedPreferences, multi: Bo
                 Column(Modifier.weight(1f).clickable(enabled = i != 1 || last != null) {
                     if (i == 1 && last != null) {
                         queue = emptyList()
-                        if (blocked) showTab(5) else open(last.id, true)
+                        if (blocked) showTab(5) else open(last.id)
                     } else {
                         queue = emptyList()
                         showTab(i)
@@ -273,7 +273,7 @@ fun ColumnScope.Dashboard(ids: List<String>, prefs: SharedPreferences, multi: Bo
 private fun RefreshAccount(id: String, prefs: SharedPreferences, done: (Boolean) -> Unit) {
     val context = LocalContext.current
     val session = remember {
-        Session(context, id, false) {
+        Session(context, id) {
             val ok = it != "Kuota belum terbaca"
             prefs.recordQuota(id, it)
             done(ok)

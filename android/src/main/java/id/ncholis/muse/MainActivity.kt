@@ -84,7 +84,6 @@ private fun ColumnScope.Workspace(prefs: SharedPreferences, dark: Boolean, toggl
     var revision by remember { mutableIntStateOf(0) }
     val ids = remember(active, revision) { prefs.getStringSet("ids", emptySet()).orEmpty().sortedBy { prefs.getString(it, "") } }
     var adding by rememberSaveable { mutableStateOf(false) }
-    var chat by rememberSaveable { mutableStateOf(false) }
     var tab by rememberSaveable { mutableIntStateOf(0) }
     val holder = rememberSaveableStateHolder()
     val current = active
@@ -94,9 +93,8 @@ private fun ColumnScope.Workspace(prefs: SharedPreferences, dark: Boolean, toggl
     }
     if (current != null) {
         key(current) {
-            Room(current, prefs, chat, { target ->
+            Room(current, prefs, { target ->
                 prefs.edit().putString("last", target).apply()
-                chat = true
                 active = target
             }) { active = null }
         }
@@ -104,9 +102,8 @@ private fun ColumnScope.Workspace(prefs: SharedPreferences, dark: Boolean, toggl
     }
     val column = this
     holder.SaveableStateProvider("dashboard") {
-        column.Dashboard(ids, prefs, multi, dark, toggle, tab, { tab = it }, { revision++ }, { adding = true }) { id, text ->
+        column.Dashboard(ids, prefs, multi, dark, toggle, tab, { tab = it }, { revision++ }, { adding = true }) { id ->
             prefs.edit().putString("last", id).apply()
-            chat = text
             active = id
         }
     }
@@ -119,7 +116,6 @@ private fun ColumnScope.Workspace(prefs: SharedPreferences, dark: Boolean, toggl
             val id = if (multi) UUID.randomUUID().toString() else "default"
             prefs.edit().putString(id, name.trim()).putString("last", id).putStringSet("ids", ids.toSet() + id).apply()
             adding = false
-            chat = false
             active = id
         }
         AlertDialog(onDismissRequest = { adding = false }, title = { Text("Tambah akun") },
@@ -137,11 +133,11 @@ private fun ColumnScope.Workspace(prefs: SharedPreferences, dark: Boolean, toggl
 }
 
 @Composable
-private fun ColumnScope.Room(id: String, prefs: SharedPreferences, chat: Boolean, switch: (String) -> Unit, close: () -> Unit) {
+private fun ColumnScope.Room(id: String, prefs: SharedPreferences, switch: (String) -> Unit, close: () -> Unit) {
     val context = LocalContext.current
     var quota by remember { mutableStateOf("Memeriksa kuota…") }
     val session = remember {
-        Session(context, id, chat) {
+        Session(context, id) {
             quota = it
             prefs.recordQuota(id, it)
         }
@@ -194,6 +190,7 @@ private fun ColumnScope.Room(id: String, prefs: SharedPreferences, chat: Boolean
         }
     }
     AttachmentPicker(session)
+    MediaDownloadPicker(session)
     val export = rememberExport()
     BackHandler { if (!busy) close() }
     LaunchedEffect(session) { session.observe() }
@@ -220,7 +217,7 @@ private fun ColumnScope.Room(id: String, prefs: SharedPreferences, chat: Boolean
                 }, style = type.bodySmall, color = colors.onSurfaceVariant)
             }
             if (session.original && (session.ready || session.messages.isNotEmpty())) {
-                TextButton({ session.original = false }, enabled = !busy) { Text("Buka chat") }
+                TextButton({ session.original = false }, enabled = !busy) { Text("Chat teks") }
             } else if (!session.original) {
                 IconButton({ scope.launch { session.switchChat(true) } }, enabled = !busy && session.ready) {
                     Icon(Icons.Default.Add, "Obrolan baru")
