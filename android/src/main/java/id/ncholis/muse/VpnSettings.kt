@@ -7,6 +7,7 @@ import androidx.activity.result.contract.ActivityResultContracts.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -22,6 +23,7 @@ fun VpnSettings() {
     var confirm by remember { mutableStateOf(false) }
     var disable by remember { mutableStateOf(false) }
     var reading by remember { mutableStateOf(false) }
+    var guide by rememberSaveable { mutableStateOf(false) }
     val permission = rememberLauncherForActivityResult(StartActivityForResult()) {
         val config = pending
         pending = null
@@ -56,6 +58,14 @@ fun VpnSettings() {
         else {
             OutlinedButton({ pick.launch(arrayOf("*/*")) }) { Text("Pilih berkas WireGuard") }
             if (MuseVpn.blocked) TextButton({ disable = true }) { Text("Gunakan jaringan biasa") }
+        }
+        TextButton({ guide = !guide }) { Text(if (guide) "Tutup panduan WireGuard" else "Cara pakai WireGuard") }
+        if (guide) {
+            val style = MaterialTheme.typography.bodySmall
+            Text("1. Siapkan berkas .conf khusus HP dari penyedia VPN. Gunakan satu peer, Endpoint, DNS, dan rute penuh IPv4. Jika memakai IPv6, sertakan rute penuh IPv6.", style = style)
+            Text("2. Ketuk Pilih berkas WireGuard, pilih file tadi, lalu ketuk Sambungkan dan setujui permintaan Android. VPN lain di HP bisa terputus.", style = style)
+            Text("3. Tunggu pesan WireGuard tersambung sebelum membuka chat. Jika koneksi gagal atau aplikasi ditutup sepenuhnya, pilih lagi berkas yang sama untuk menyambung.", style = style)
+            Text("Untuk kembali ke internet biasa, ketuk Putuskan dan jeda Muse, lalu pilih Gunakan jaringan biasa.", style = style)
         }
     }
     fun cancel() { confirm = false; pending = null }

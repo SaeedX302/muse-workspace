@@ -9,6 +9,8 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -190,7 +192,7 @@ private fun ColumnScope.Room(id: String, prefs: SharedPreferences, switch: (Stri
         }
     }
     AttachmentPicker(session)
-    MediaDownloadPicker(session)
+    val downloadStatus = MediaDownloadPicker(session)
     val export = rememberExport()
     BackHandler { if (!busy) close() }
     LaunchedEffect(session) { session.observe() }
@@ -251,7 +253,11 @@ private fun ColumnScope.Room(id: String, prefs: SharedPreferences, switch: (Stri
             }
         }
     }
-    if (session.loading || busy) LinearProgressIndicator(Modifier.fillMaxWidth()) else HorizontalDivider()
+    if (session.loading || busy || downloadStatus != null) LinearProgressIndicator(Modifier.fillMaxWidth()) else HorizontalDivider()
+    if (downloadStatus != null) Text(downloadStatus,
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)
+            .semantics { liveRegion = LiveRegionMode.Polite },
+        color = colors.onSurfaceVariant, style = type.bodySmall)
     if (session.error.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
         Text(session.error, Modifier.weight(1f).padding(12.dp), color = colors.error, style = type.bodyMedium)
         IconButton({ session.error = "" }) { Icon(Icons.Default.Close, "Tutup pemberitahuan") }

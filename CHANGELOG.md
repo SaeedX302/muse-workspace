@@ -10,7 +10,8 @@ Semua perubahan penting Muse Workspace dicatat di sini. Susunannya mengikuti [Ke
 ## Android 0.1.0-beta06 - Belum dirilis
 
 - Chat dibuka langsung di tampilan asli Muse. Chat teks dapat dibuka dari judul obrolan.
-- Unduhan media dari Muse membuka pemilih simpan Android dengan folder Unduhan sebagai saran awal.
+- Unduhan media menampilkan progres saat disiapkan dan disimpan. Pemilih simpan menyarankan folder Unduhan.
+- Pengaturan VPN menyediakan panduan menyiapkan file WireGuard, menyambungkan ulang, dan kembali ke jaringan biasa.
 
 ## Android 0.1.0-beta05 - 2026-12-21
 

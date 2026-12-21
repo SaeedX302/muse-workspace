@@ -150,16 +150,17 @@ private suspend fun copyMediaUrl(url: URI, userAgent: String?, cookies: CookieMa
 }
 
 @Composable
-internal fun MediaDownloadPicker(session: Session) {
+internal fun MediaDownloadPicker(session: Session): String? {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val page = session.page
     val media = remember(session) { PageMedia(session) }
-    var working by remember(session) { mutableStateOf(false) }
+    var status by remember(session) { mutableStateOf<String?>(null) }
     var prepared by remember(session) { mutableStateOf<File?>(null) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val file = prepared ?: return@rememberLauncherForActivityResult
         val destination = result.data?.data?.takeIf { result.resultCode == Activity.RESULT_OK && it.scheme == "content" }
+        if (destination != null) status = "Menyimpan unduhan…"
         scope.launch {
             try {
                 if (destination != null) {
@@ -177,13 +178,13 @@ internal fun MediaDownloadPicker(session: Session) {
             } finally {
                 file.delete()
                 prepared = null
-                working = false
+                status = null
             }
         }
     }
     DisposableEffect(session) {
         val listener = DownloadListener { url, userAgent, disposition, mime, length ->
-            if (working || !allowed(page.url, true)) return@DownloadListener
+            if (status != null || !allowed(page.url, true)) return@DownloadListener
             val address = mediaUrl(url)
             val local = localMedia(url)
             if (!MuseVpn.allowed() || (address == null && !local) || length > mediaLimit || url.length > 512 * 1024) {
@@ -195,9 +196,8 @@ internal fun MediaDownloadPicker(session: Session) {
                 }
                 return@DownloadListener
             }
-            working = true
+            status = "Menyiapkan unduhan…"
             session.error = ""
-            Toast.makeText(context, "Menyiapkan unduhan…", Toast.LENGTH_SHORT).show()
             scope.launch {
                 var file: File? = null
                 try {
@@ -235,7 +235,7 @@ internal fun MediaDownloadPicker(session: Session) {
                         file.delete()
                         prepared = null
                     }
-                    if (prepared == null) working = false
+                    if (prepared == null) status = null
                 }
             }
         }
@@ -251,4 +251,5 @@ internal fun MediaDownloadPicker(session: Session) {
             prepared?.delete()
         }
     }
+    return status
 }
