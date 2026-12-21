@@ -36,8 +36,8 @@ Choose **Windows** to combine [Muse](https://muse.ai) with other AIs in groups o
 
 | Download | Version | Requirements |
 | --- | --- | --- |
-| [Windows installer (.exe)](https://github.com/ncholis/muse-workspace/releases/download/v0.4.0/muse-workspace_0.4.0_x64-setup.exe) | [0.4.0](https://github.com/ncholis/muse-workspace/releases/tag/v0.4.0) | Windows 10 or 11 x64, WebView2 |
-| [Android app (.apk)](https://github.com/ncholis/muse-workspace/releases/download/android-v0.1.0-beta05/MuseWorkspace-beta.apk) | [0.1.0-beta05](https://github.com/ncholis/muse-workspace/releases/tag/android-v0.1.0-beta05) | Android 9 or later, Android System WebView |
+| [Windows installer (.exe)](https://github.com/ncholis/muse-workspace/releases/download/v0.5.0/muse-workspace_0.5.0_x64-setup.exe) | [0.5.0](https://github.com/ncholis/muse-workspace/releases/tag/v0.5.0) | Windows 10 or 11 x64, WebView2 |
+| [Android app (.apk)](https://github.com/ncholis/muse-workspace/releases/download/android-v0.1.0-beta07/MuseWorkspace-beta.apk) | [0.1.0-beta07](https://github.com/ncholis/muse-workspace/releases/tag/android-v0.1.0-beta07) | Android 9 or later, Android System WebView |
 
 **Want to use your laptop session on your phone?** Use the [phone browser via Tailscale](#phone-browser-access) and leave your laptop on. The APK stores its own session. Accounts, prompts, and skills do not sync automatically between devices.
 
@@ -59,6 +59,7 @@ Choose **Windows** to combine [Muse](https://muse.ai) with other AIs in groups o
 | Feature | Windows | Android APK |
 | --- | --- | --- |
 | Simultaneous, Review, and Relay groups | ✅ Available | ✅ Two or three Muse accounts |
+| Member views in groups | Grid with up to two live Muse pages | Stacked member cards with a focused Muse page |
 | Automatic follow-up discussion | One to three rounds | — Not yet available |
 | Claude Code, Codex, and OpenAI-compatible APIs in groups | ✅ Available | — Not yet available |
 | Quick prompts and `SKILL.md` import | ✅ Available | ✅ Available |
@@ -131,11 +132,11 @@ In a connected browser, open [localhost:7878](http://localhost:7878). Use the **
 
 ## Standalone Android
 
-[Download the Android 0.1.0-beta05 APK](https://github.com/ncholis/muse-workspace/releases/download/android-v0.1.0-beta05/MuseWorkspace-beta.apk) · [Release notes and SHA-256](https://github.com/ncholis/muse-workspace/releases/tag/android-v0.1.0-beta05)
+[Download the Android 0.1.0-beta07 APK](https://github.com/ncholis/muse-workspace/releases/download/android-v0.1.0-beta07/MuseWorkspace-beta.apk) · [Release notes and SHA-256](https://github.com/ncholis/muse-workspace/releases/tag/android-v0.1.0-beta07)
 
 This beta version for Android 9 or later connects directly to Muse without a laptop or Tailscale. The account list, quota, and text chat use Kotlin and Jetpack Compose. Sign-in and the Muse page run in Android System WebView. Use the latest WebView version. Some providers' sign-in may reject an embedded browser.
 
-Open **Settings** to check for APK updates. If a new version is available, **Download update** opens the GitHub release page.
+Open **Settings** to check for APK updates. If a new version is available, **Download update** opens the GitHub release page. Choose **Catatan versi** (Release notes) to read what changed in the installed version, including offline.
 
 To update from the alpha, install the beta APK over the existing app. The beta uses the same test certificate as the alpha from the same maker. If Android rejects it because of a different signature, do not delete the old version before saving the data you need. Builds from another computer usually use a different certificate.
 
@@ -147,9 +148,9 @@ To build a test APK from the repository root on Windows, prepare JDK 17 or 21, A
 
 1. Install `android/build/outputs/apk/beta/MuseWorkspace-beta.apk` on a test phone.
 2. Choose **Add**, give it a local name, then sign in on the Muse page. Choose the conversation you want.
-3. Tap an account row to open text chat. The **Chat** tab opens the most recent account. If there are multiple accounts, tap the name above the chat to switch without copying the message. To carry context over, use **⋮ → Continue in another account**.
+3. Tap an account row to open the original Muse page. The **Chat** tab opens the most recent account. If there are multiple accounts, tap the name above the chat to switch without copying the message. To carry context over, use **⋮ → Continue in another account**.
 4. Tap the row of boxes next to the name to see quota details. Choose **⋮ → Refresh quota** for one account, or press the refresh button above the list for all accounts. Search and filters appear if there are multiple accounts. Adding a second account requires separate-profile support in WebView.
-5. Tap **+** at the top of the chat for a new conversation. The **⋮ → View Muse page** menu opens media, conversation history, and permission requests. Tap **Open chat** to return. Text mode reads up to the last 80 loaded messages.
+5. Use **Obrolan baru** (New chat) in the **⋮** menu to start a conversation. For text mode, tap **Chat teks** (Text chat) above the Muse page. To return, choose **⋮ → Lihat halaman Muse** (View Muse page). Text mode reads up to the last 80 loaded messages.
 
 **Reading remaining quota.** Ten boxes represent 100% of the plan quota. **0%** means the quota is exhausted, **—** means data is not yet available, and **∞** means unlimited. Muse provides a usage percentage. The exact token count is not shown. If a refresh fails, **Last quota** marks the old data and **Best account** skips that account. Tap **Show all** to clear filters and search.
 
@@ -187,7 +188,7 @@ To copy text, choose **⋮ → Export** in a chat or **Export** in a group room.
 
 ### Android groups, tasks, and notifications
 
-- **Groups** use two or three connected Muse accounts. Refresh quota in the Accounts tab before choosing members. **Simultaneous** sends the question to every member. **Review** also sends all answers to the first account to be checked. **Relay** forwards an answer to the next account. Every submission uses quota and opens a new side chat. Stay in the group room while a round is running. Local results only appear while that room is open. Stopping a round does not withdraw messages already sent.
+- **Groups** use two or three connected Muse accounts. Refresh quota in the Accounts tab before choosing members. **Simultaneous** sends the question to every member. **Review** also sends all answers to the first account to be checked. **Relay** forwards an answer to the next account. Every submission uses quota and opens a new side chat. Stay in the group room while a round is running. Member cards show each account’s status and latest answer. When the round ends, tap **Buka Muse** (Open Muse) on a card to view that member’s page, or choose **Percakapan** (Conversation) for the combined history. Local results only appear while that room is open. Stopping a round does not withdraw messages already sent.
 - **Tasks** reads the schedules in Muse for each account. Use **Refresh** to read them again or **Open Muse** to manage tasks on the account page.
 - In **Settings**, enable **Notifications** and allow them through Android. Notifications do not contain message content. Notifications depend on an active chat session or group round. The app does not run a monitoring service after the process is closed.
 

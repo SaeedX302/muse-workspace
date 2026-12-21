@@ -59,6 +59,7 @@ Pilih **Windows** untuk menggabungkan [Muse](https://muse.ai) dengan AI lain di 
 | Fitur | Windows | APK Android |
 | --- | --- | --- |
 | Grup Serentak, Tinjau, dan Estafet | ✅ Ada | ✅ Dua atau tiga akun Muse |
+| Tampilan anggota grup | Kisi dengan hingga dua halaman Muse aktif | Kartu vertikal dengan halaman Muse per anggota |
 | Diskusi lanjutan otomatis | Satu hingga tiga putaran | — Belum ada |
 | Claude Code, Codex, dan API kompatibel OpenAI di grup | ✅ Ada | — Belum ada |
 | Prompt cepat dan impor `SKILL.md` | ✅ Ada | ✅ Ada |
@@ -147,9 +148,9 @@ Untuk membuat APK uji dari root repositori di Windows, siapkan JDK 17 atau 21, A
 
 1. Pasang `android/build/outputs/apk/beta/MuseWorkspace-beta.apk` di HP uji.
 2. Pilih **Tambah**, beri nama lokal, lalu masuk di halaman Muse. Pilih obrolan yang diinginkan.
-3. Ketuk baris akun untuk membuka chat teks. Tab **Chat** membuka akun terakhir. Jika ada beberapa akun, ketuk nama di atas chat untuk berpindah tanpa menyalin pesan. Untuk membawa konteks, gunakan **⋮ → Lanjut di akun lain**.
+3. Ketuk baris akun untuk membuka tampilan asli Muse. Tab **Chat** membuka akun terakhir. Jika ada beberapa akun, ketuk nama di atas chat untuk berpindah tanpa menyalin pesan. Untuk membawa konteks, gunakan **⋮ → Lanjut di akun lain**.
 4. Ketuk deretan kotak di sebelah nama untuk melihat detail kuota. Pilih **⋮ → Perbarui kuota** untuk satu akun atau tekan tombol pembaruan di atas daftar untuk semua akun. Pencarian dan filter muncul jika ada beberapa akun. Penambahan akun kedua memerlukan dukungan profil terpisah di WebView.
-5. Ketuk **+** di bagian atas chat untuk obrolan baru. Menu **⋮ → Lihat halaman Muse** membuka media, riwayat obrolan dan permintaan izin. Ketuk **Buka chat** untuk kembali. Mode teks membaca hingga 80 pesan terakhir yang dimuat.
+5. Pilih **Obrolan baru** dari menu **⋮** untuk memulai percakapan. Untuk mode teks, ketuk **Chat teks** di atas halaman Muse. Untuk kembali, pilih **⋮ → Lihat halaman Muse**. Mode teks membaca hingga 80 pesan terakhir yang dimuat.
 
 **Membaca sisa kuota.** Sepuluh kotak mewakili 100% kuota paket. Angka **0%** berarti kuota habis, **—** berarti data belum tersedia, dan **∞** berarti tanpa batas. Muse memberikan persentase pemakaian. Jumlah token persis tidak ditampilkan. Jika pembaruan gagal, **Kuota terakhir** menandai data lama dan **Akun terbaik** melewati akun itu. Ketuk **Tampilkan semua** untuk menghapus filter dan pencarian.
 
@@ -187,7 +188,7 @@ Untuk menyalin teks, pilih **⋮ → Ekspor** di chat atau **Ekspor** di ruang g
 
 ### Grup, tugas dan notifikasi Android
 
-- **Grup** memakai dua atau tiga akun Muse yang sudah terhubung. Perbarui kuota di tab Akun sebelum memilih anggota. **Serentak** mengirim pertanyaan ke setiap anggota. **Tinjau** juga mengirim semua jawaban ke akun pertama untuk diperiksa. **Estafet** meneruskan jawaban ke akun berikutnya. Setiap kiriman memakai kuota dan membuka obrolan sampingan baru. Tetap di ruang grup selama putaran berlangsung. Hasil lokal hanya tampil selama ruang itu terbuka. Menghentikan putaran tidak menarik pesan yang sudah terkirim.
+- **Grup** memakai dua atau tiga akun Muse yang sudah terhubung. Perbarui kuota di tab Akun sebelum memilih anggota. **Serentak** mengirim pertanyaan ke setiap anggota. **Tinjau** juga mengirim semua jawaban ke akun pertama untuk diperiksa. **Estafet** meneruskan jawaban ke akun berikutnya. Setiap kiriman memakai kuota dan membuka obrolan sampingan baru. Tetap di ruang grup selama putaran berlangsung. Kartu anggota menampilkan status dan jawaban terakhir. Setelah putaran selesai, ketuk **Buka Muse** di kartu untuk melihat halaman anggota, atau pilih **Percakapan** untuk melihat riwayat gabungan. Hasil lokal hanya tampil selama ruang itu terbuka. Menghentikan putaran tidak menarik pesan yang sudah terkirim.
 - **Tugas** membaca jadwal yang ada di Muse per akun. Gunakan **Perbarui** untuk membaca ulang atau **Buka Muse** untuk mengelola tugas di halaman akun.
 - Di **Setelan**, aktifkan **Notifikasi** dan izinkan lewat Android. Pemberitahuan tidak memuat isi pesan. Pemberitahuan bergantung pada sesi chat atau putaran grup yang aktif. Aplikasi tidak menjalankan layanan pemantauan setelah proses ditutup.
 
