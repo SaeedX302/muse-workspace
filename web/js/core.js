@@ -96,7 +96,7 @@ const guard = (action) => async (...args) => {
 
 function screen(name) { document.body.dataset.screen = name; }
 function go(tab) {
-  if (tab !== 'grup') closePanel();
+  if (tab !== 'grup') closeGroupViews();
   document.body.dataset.tab = tab;
   if (tab === 'skills') { markProducts(); loadProducts(); }
   const activeTab = wide.matches && tab === 'akun' ? 'chat' : tab;

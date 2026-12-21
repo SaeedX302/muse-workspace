@@ -171,10 +171,7 @@ async function login(id) {
         setNotice(null);
         pollSoon();
       }
-      if (id === panel) {
-        setNotice(null);
-        openLive();
-      }
+      resumeGroupView(id);
       toast(`${a.alias} berhasil login. Jendela di laptop boleh ditutup.`);
       return;
     } catch (e) {

@@ -132,12 +132,13 @@
       <header>
         <div><h2 id="group-name"></h2><p class="meta" id="group-meta"></p></div>
         <button id="all-groups" data-icon="prev">Semua grup</button>
+        <button id="group-layout" type="button" aria-pressed="false" hidden>Percakapan</button>
         <button id="group-discuss" data-icon="chat" title="Aktif setelah ada jawaban" hidden disabled>Diskusikan</button>
         <button id="edit-group" data-icon="settings">Atur</button>
         <button class="primary" id="add-group" data-icon="plus">Buat grup</button>
       </header>
       <ul id="groups"></ul>
-      <div id="group-members" role="group" aria-label="Anggota grup" hidden></div>
+      <div id="group-members" role="group" aria-label="Panel anggota grup" hidden></div>
       <div class="chips prompts" id="group-prompts" role="group" aria-label="Prompt cepat"></div>
       <div id="group-messages" role="log" aria-label="Percakapan grup" tabindex="0"></div>
       <form id="group-composer">
@@ -149,16 +150,6 @@
         <button class="primary" id="group-send" data-icon="send" aria-label="Kirim" title="Kirim"></button>
         <button type="button" id="group-stop">Hentikan</button>
       </form>
-      <aside id="group-live" aria-labelledby="live-name" hidden>
-        <header>
-          <div><h2 id="live-name">Tampilan Muse</h2><p class="meta" id="live-member" hidden></p></div>
-          <button id="close-live" data-icon="close" aria-label="Tutup halaman Muse" title="Tutup" hidden></button>
-        </header>
-        <div id="group-live-empty">
-          <p>Pilih anggota Muse di atas percakapan untuk membuka halaman akunnya di sini.</p>
-          <p class="meta">Halaman tersedia selama obrolan grup akun itu masih terbuka di Muse.</p>
-        </div>
-      </aside>
     </section>
 
     <section class="page" data-view="skills" aria-label="Skills">

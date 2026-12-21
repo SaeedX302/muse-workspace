@@ -5,7 +5,7 @@ let pollTimer;
 let pollRun = 0;
 
 function select(id, connect = true) {
-  closePanel();
+  closeGroupViews();
   if (current) drafts[current] = $('text').value;
   current = id;
   if (id) localStorage.setItem('akun', id); else localStorage.removeItem('akun');
@@ -74,8 +74,6 @@ function renderChat(chat) {
 }
 
 function pollSoon() {
-  // Siaran sedang dipakai panel anggota grup.
-  if (panel) return;
   clearTimeout(pollTimer);
   pollRun++;
   closeLive();
