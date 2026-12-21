@@ -4,6 +4,7 @@ let mode = localStorage.getItem('tampilan') === 'teks' ? 'teks' : 'asli';
 let live = null;
 /** Anggota grup yang halaman aslinya sedang terbuka di samping obrolan grup. */
 let panel = null;
+let panelTrigger = null;
 
 function setMode(next) {
   mode = next;
@@ -36,26 +37,39 @@ function tellSize() {
 }
 
 /** Panel grup memakai kanvas dan pemberitahuan yang sama, karena hanya satu halaman yang disiarkan. */
-function openPanel(id) {
+function syncGroupPanel() {
+  $('group-live').toggleAttribute('data-open', Boolean(panel));
+  $('live-member').hidden = $('close-live').hidden = !panel;
+  $('live-member').textContent = panel ? alias(panel) : '';
+  $('group-live-empty').hidden = Boolean(panel);
+  for (const button of $('group-members').querySelectorAll('button')) {
+    button.ariaPressed = String(button.dataset.id === panel);
+  }
+}
+
+function openPanel(id, trigger) {
+  if (panel === id && live) return;
   closeLive();
   panel = id;
-  $('live-name').textContent = alias(id);
+  panelTrigger = trigger;
   $('group-live').append($('notice'), $('live'));
-  $('group-live').hidden = false;
+  syncGroupPanel();
   setNotice(null);
   openLive();
-  $('close-live').focus({ preventScroll: true });
+  if (!wide.matches) $('close-live').focus({ preventScroll: true });
 }
 function closePanel() {
   if (!panel) return;
   const id = panel;
   closeLive();
   panel = null;
-  $('group-live').hidden = true;
   $('prompts').before($('notice'));
   $('composer').before($('live'));
+  syncGroupPanel();
   setNotice(null);
-  [...document.querySelectorAll('.who')].findLast((b) => b.dataset.id === id)?.focus({ preventScroll: true });
+  const trigger = panelTrigger?.isConnected ? panelTrigger : [...$('group-members').children].find((b) => b.dataset.id === id);
+  trigger?.focus({ preventScroll: true });
+  panelTrigger = null;
 }
 $('close-live').onclick = closePanel;
 function resumeLive() {

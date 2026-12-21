@@ -36,7 +36,31 @@ function renderGroups() {
     onclick: () => { setGroupTo(groupTo.filter((x) => x !== id)); $('group-text').focus(); },
   }))] : []));
   $('group-name').textContent = g ? g.name : 'Grup';
-  $('group-meta').textContent = g ? `${MODES[g.mode][0]} · ${g.members.map(alias).join(', ')} · ${museCalls(g)} pesan Muse tiap kirim` : '';
+  $('group-meta').textContent = g ? `${MODES[g.mode][0]} · ${museCalls(g)} pesan Muse tiap kirim` : '';
+  $('group-live').hidden = !g?.members.some((id) => state.accounts.some((a) => a.id === id));
+  $('group-members').hidden = !g;
+  const roster = $('group-members');
+  const focused = roster.contains(document.activeElement) ? document.activeElement.dataset.id : null;
+  roster.replaceChildren(...(g?.members.map((id) => {
+    const account = state.accounts.find((a) => a.id === id);
+    const agent = state.agents.find((a) => a.id === id);
+    const name = alias(id);
+    const face = avatar(account ?? { id, alias: name });
+    face.setAttribute('aria-hidden', 'true');
+    if (!account) face.querySelector('i').remove();
+    const label = h('span', { className: 'member-label' }, h('b', { textContent: name }),
+      h('span', { className: 'meta', textContent: account ? 'Buka Muse' : AGENT_KINDS[agent?.kind] ?? 'Akun dihapus' }));
+    if (!account) return h('span', { className: 'group-member' }, face, label);
+    const button = h('button', { type: 'button', className: 'group-member', title: `Buka Muse · ${name}`,
+      ariaLabel: `Buka halaman Muse ${name}`, ariaPressed: String(panel === id),
+      onclick: (e) => openPanel(id, e.currentTarget),
+    }, face, label);
+    button.setAttribute('aria-controls', 'group-live');
+    button.dataset.id = id;
+    return button;
+  }) ?? []));
+  if (focused) [...roster.children].find((button) => button.dataset.id === focused)?.focus({ preventScroll: true });
+  syncGroupPanel();
   $('groups').hidden = Boolean(g);
   $('add-group').hidden = Boolean(g);
   $('group-prompts').hidden = !g || !state.prompts.length;
@@ -73,7 +97,7 @@ function profile(id, name, waiting) {
     type: 'button', className: 'who',
     title: a ? 'Buka halaman Muse' : 'Tentang AI ini',
     ariaLabel: `${a ? 'Buka halaman Muse' : 'Tentang'} ${name}${waiting ? ', menunggu persetujuan' : ''}`,
-    onclick: () => (a ? openPanel(id) : toast(`${name} · ${AGENT_KINDS[agent.kind]} · ${agent.model || 'model bawaan'}. AI ini tidak punya halaman Muse.`)),
+    onclick: (e) => (a ? openPanel(id, e.currentTarget) : toast(`${name} · ${AGENT_KINDS[agent.kind]} · ${agent.model || 'model bawaan'}. AI ini tidak punya halaman Muse.`)),
   }, face);
   b.dataset.id = id;
   return b;

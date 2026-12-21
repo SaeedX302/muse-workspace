@@ -137,6 +137,7 @@
         <button class="primary" id="add-group" data-icon="plus">Buat grup</button>
       </header>
       <ul id="groups"></ul>
+      <div id="group-members" role="group" aria-label="Anggota grup" hidden></div>
       <div class="chips prompts" id="group-prompts" role="group" aria-label="Prompt cepat"></div>
       <div id="group-messages" role="log" aria-label="Percakapan grup" tabindex="0"></div>
       <form id="group-composer">
@@ -150,9 +151,13 @@
       </form>
       <aside id="group-live" aria-labelledby="live-name" hidden>
         <header>
-          <div><h2 id="live-name"></h2><p class="meta">Obrolan grup ini di Muse</p></div>
-          <button id="close-live" data-icon="close" aria-label="Tutup halaman Muse" title="Tutup"></button>
+          <div><h2 id="live-name">Tampilan Muse</h2><p class="meta" id="live-member" hidden></p></div>
+          <button id="close-live" data-icon="close" aria-label="Tutup halaman Muse" title="Tutup" hidden></button>
         </header>
+        <div id="group-live-empty">
+          <p>Pilih anggota Muse di atas percakapan untuk membuka halaman akunnya di sini.</p>
+          <p class="meta">Halaman tersedia selama obrolan grup akun itu masih terbuka di Muse.</p>
+        </div>
       </aside>
     </section>
 
